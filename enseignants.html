@@ -123,12 +123,12 @@
     <!-- Import CSV : créer des fiches en lot (roster de début d'année) -->
     <div id="import-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[60] flex items-center justify-center p-4 ui-sans">
         <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6">
-            <h3 class="font-bold text-lg mb-1"><i class="fas fa-file-import text-emerald-600"></i> Importer des enseignants (CSV)</h3>
-            <p class="text-sm text-gray-600 mb-3">Créez plusieurs fiches d'un coup à partir d'un fichier CSV (Excel → « Enregistrer sous » → CSV). Chaque fiche reçoit un code ; complétez-la ensuite ou laissez l'enseignant la compléter.</p>
-            <p class="text-xs text-gray-500 mb-2">Colonnes reconnues (1re ligne = en-têtes) : <b>Nom</b> (obligatoire), Établissement, Téléphone, E-mail, CRE, Grade, Matricule. Séparateur « ; » ou « , ».</p>
+            <h3 class="font-bold text-lg mb-1"><i class="fas fa-file-import text-emerald-600"></i> Importer des enseignants (Excel, CSV ou Word)</h3>
+            <p class="text-sm text-gray-600 mb-3">Créez plusieurs fiches d'un coup à partir d'un fichier <b>Excel (.xlsx)</b>, <b>CSV</b>, ou d'un <b>tableau Word (.docx)</b>. Chaque fiche reçoit un code ; complétez-la ensuite ou laissez l'enseignant la compléter.</p>
+            <p class="text-xs text-gray-500 mb-2">Colonnes reconnues (1re ligne = en-têtes) : <b>Nom</b> (obligatoire), Établissement, Téléphone, E-mail, CRE, Grade, Matricule, Date de naissance, Lieu, Matricule/CNRPS, Situation, Date de recrutement, Note, Inspecteur. Pour le CSV, séparateur « ; » ou « , ».</p>
             <div class="flex gap-2 items-center flex-wrap mb-3">
                 <button onclick="downloadImportTemplate()" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-download"></i> Modèle CSV</button>
-                <input id="import-file" type="file" accept=".csv,text/csv" class="text-sm">
+                <input id="import-file" type="file" accept=".csv,text/csv,.xlsx,.xls,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="text-sm">
             </div>
             <p id="import-status" class="text-sm text-gray-600 mb-3"></p>
             <div class="flex justify-end gap-2">
@@ -611,6 +611,10 @@
             <button onclick="clearForm(true)" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-5 py-2.5 rounded-xl shadow-sm">
                 <i class="fas fa-eraser"></i> Vider le formulaire
             </button>
+            <button onclick="document.getElementById('doc-prefill-file').click()" title="Pré-remplir cette fiche à partir d'un document : Word, PDF, photo (OCR) ou Excel" class="bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 px-5 py-2.5 rounded-xl shadow-sm">
+                <i class="fas fa-file-arrow-up"></i> Remplir depuis un fichier
+            </button>
+            <input id="doc-prefill-file" type="file" accept=".xlsx,.xls,.csv,.docx,.pdf,image/*,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
         </div>
         <p class="no-print ui-sans text-center text-xs text-gray-400 mb-8">Base des enseignants — Gestion · les données sont synchronisées avec l'application « Rapport d'Inspection ».</p>
     </main>
@@ -700,7 +704,7 @@
             <button onclick="openArchives()" title="Archiver l'année scolaire et consulter les archives" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-box-archive"></i> Archives</button>
             <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-csv"></i> Export CSV</button>
             <button onclick="openExportDocs()" title="Exporter les fiches affichées (PDF ou Word), une par page" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-export"></i> Fiches PDF/Word</button>
-            <button onclick="openImport()" title="Créer des fiches en lot depuis un fichier CSV" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-import"></i> Importer (CSV)</button>
+            <button onclick="openImport()" title="Créer des fiches en lot depuis un fichier Excel, CSV ou Word" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-import"></i> Importer (Excel/CSV)</button>
             <button onclick="exportBackup()" title="Télécharger toute votre base (fichier JSON à conserver)" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-download"></i> Sauvegarde</button>
             <button onclick="document.getElementById('restore-file').click()" title="Restaurer une sauvegarde JSON" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-upload"></i> Restaurer</button>
             <input id="restore-file" type="file" accept=".json,application/json" class="hidden">
@@ -1550,28 +1554,244 @@
         function mapHeader(h){
             const f = fold(h);
             if(/^nom/.test(f) || f.includes('prenom')) return 'nom';
-            if(f.includes('etablissement')) return 'etablissement';
-            if(f.includes('tel')) return 'telephone';
-            if(f.includes('mail')) return 'email';
+            if(f.includes('lieu')) return 'lieuNaissance';
+            if(f.includes('naissance')) return 'dateNaissance';
+            if((f.includes('etablissement') || f.includes('etab') || f.includes('lycee') || f.includes('college')) && (f.includes('2') || f.includes('deux') || f.includes('second'))) return 'etablissement2';
+            if(f.includes('etablissement') || f.includes('etab')) return 'etablissement';
+            if(f.includes('tel') || f.includes('gsm') || f.includes('mobile') || f.includes('portable')) return 'telephone';
+            if(f.includes('mail') || f.includes('courriel')) return 'email';
             if(f === 'cre' || f.includes('commissariat') || f.includes('region')) return 'cre';
             if(f.includes('grade')) return 'grade';
             if(f.includes('matricule') || f.includes('cnrps')) return 'matricule';
+            if(f.includes('etat') && f.includes('civil')) return 'etatCivil';
+            if(f.includes('conjoint')) return 'conjointNom';
+            if(f.includes('recrut')) return 'dateRecrutement';
+            if(f.includes('situation')) return 'situationAdmin';
+            if(f.includes('date') && f.includes('note')) return 'dateNote';
+            if(f.includes('note')) return 'derniereNote';
+            if(f.includes('inspecteur')) return 'inspecteur';
+            if(f.includes('heure') || f.replace(/\s/g,'') === 'nbh') return 'heures1';
             return null;
         }
-        function handleImportFile(file){
-            file.text().then(txt => {
-                const rows = parseCSV(txt);
-                if(rows.length < 2){ $('import-status').innerText = "Fichier vide ou sans ligne de données."; $('import-go').disabled = true; return; }
-                const headers = rows[0].map(mapHeader);
-                if(headers.indexOf('nom') < 0){ $('import-status').innerText = "Colonne « Nom » introuvable dans la 1re ligne."; $('import-go').disabled = true; return; }
-                importRows = [];
-                for(let i = 1; i < rows.length; i++){
-                    const obj = {}; headers.forEach((k, idx) => { if(k) obj[k] = (rows[i][idx] || '').trim(); });
-                    if(obj.nom) importRows.push(obj);
+        // ====================================================================
+        //  MOTEUR D'IMPORT DE DOCUMENTS (Excel .xlsx / Word .docx / PDF / image)
+        //  Deux usages : (1) pré-remplir la fiche ouverte depuis le document d'UN
+        //  enseignant ; (2) créer des fiches en lot depuis un tableau (Excel/CSV/Word).
+        //  Les bibliothèques sont chargées à la demande : d'abord en local (./vendor/
+        //  et ./ocr/, embarqués dans l'app Windows/Android → 100% hors-ligne), puis CDN.
+        // ====================================================================
+        function loadScriptOnce(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('Chargement impossible : ' + src)); document.head.appendChild(s); }); }
+        async function ensureXLSX(){ if(window.XLSX) return window.XLSX; try { await loadScriptOnce('./vendor/xlsx.full.min.js'); } catch(_) {} if(!window.XLSX){ await loadScriptOnce('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'); } if(!window.XLSX) throw new Error('Lecteur Excel indisponible'); return window.XLSX; }
+        async function ensureFflate(){ if(window.fflate) return window.fflate; try { await loadScriptOnce('./vendor/fflate.min.js'); } catch(_) {} if(!window.fflate){ await loadScriptOnce('https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js'); } if(!window.fflate) throw new Error('Lecteur Word indisponible'); return window.fflate; }
+        async function ensurePdfJs(){
+            if(window.pdfjsLib) return window.pdfjsLib;
+            for(const base of ['./vendor/', './ocr/']){
+                try { await loadScriptOnce(base + 'pdf.min.js'); if(window.pdfjsLib){ window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; return window.pdfjsLib; } } catch(_) {}
+            }
+            await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+            if(!window.pdfjsLib) throw new Error('Lecteur PDF indisponible');
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            return window.pdfjsLib;
+        }
+        let _ocrBase = null;
+        async function ensureTesseract(){ if(window.Tesseract) return window.Tesseract; try { await loadScriptOnce('./ocr/tesseract.min.js'); if(window.Tesseract) _ocrBase = new URL('./ocr/', location.href).href; } catch(_) {} if(!window.Tesseract){ await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'); } if(!window.Tesseract) throw new Error('OCR indisponible'); return window.Tesseract; }
+        async function makeOcrWorker(){
+            const T = await ensureTesseract();
+            const opts = { cacheMethod: 'none' };
+            if(_ocrBase){ opts.workerPath = _ocrBase + 'worker.min.js'; opts.corePath = _ocrBase; opts.langPath = _ocrBase; opts.gzip = false; opts.workerBlobURL = false; } else { opts.gzip = true; }
+            const w = await T.createWorker('fra', 1, opts);
+            try { await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); } catch(_) {}
+            return w;
+        }
+        function fileToImg(file){ return new Promise((res, rej) => { const url = URL.createObjectURL(file); const img = new Image(); img.onload = () => { URL.revokeObjectURL(url); res(img); }; img.onerror = e => { URL.revokeObjectURL(url); rej(new Error('Image illisible')); }; img.src = url; }); }
+        function scaleToCanvas(img, max = 2200){ const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; const s = Math.min(1, max / Math.max(w, h || 1)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c; }
+
+        // ---- Lecteurs : renvoient soit un tableau (AOA), soit du texte brut ----
+        async function readSpreadsheetAOA(file){ const XLSX = await ensureXLSX(); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); const ws = wb.Sheets[wb.SheetNames[0]]; return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }); }
+        async function readDocx(file){
+            const fflate = await ensureFflate();
+            const buf = new Uint8Array(await file.arrayBuffer());
+            const zip = fflate.unzipSync(buf, { filter: f => f.name === 'word/document.xml' });
+            const xml = fflate.strFromU8(zip['word/document.xml'] || new Uint8Array());
+            const doc = new DOMParser().parseFromString(xml, 'application/xml');
+            const tEl = el => Array.from(el.getElementsByTagName('w:t')).map(t => t.textContent).join('');
+            const text = Array.from(doc.getElementsByTagName('w:p')).map(tEl).filter(s => s.trim()).join('\n');
+            const tables = Array.from(doc.getElementsByTagName('w:tbl')).map(tbl =>
+                Array.from(tbl.getElementsByTagName('w:tr')).map(tr =>
+                    Array.from(tr.getElementsByTagName('w:tc')).map(tc => tEl(tc).trim())));
+            return { text, tables };
+        }
+        async function readPdf(file){
+            const pdfjsLib = await ensurePdfJs();
+            const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+            const maxP = Math.min(pdf.numPages, 8);
+            let text = '';
+            for(let p = 1; p <= maxP; p++){
+                const pg = await pdf.getPage(p); const tc = await pg.getTextContent();
+                // pdf.js ne met pas de sauts de ligne : on reconstruit les lignes par position verticale (y).
+                let cur = '', lastY = null;
+                for(const it of tc.items){
+                    const y = (it.transform && typeof it.transform[5] === 'number') ? it.transform[5] : lastY;
+                    if(lastY !== null && y !== null && Math.abs(y - lastY) > 2 && cur.trim()){ text += cur + '\n'; cur = ''; }
+                    cur += (it.str || '');
+                    if(it.hasEOL){ text += cur + '\n'; cur = ''; lastY = null; } else lastY = y;
                 }
-                $('import-status').innerText = `${importRows.length} enseignant(s) détecté(s). Cliquez sur « Importer ».`;
-                $('import-go').disabled = importRows.length === 0;
-            }).catch(() => { $('import-status').innerText = "Fichier illisible."; });
+                if(cur.trim()) text += cur + '\n';
+            }
+            if(text.replace(/\s/g, '').length >= 25) return text;          // PDF texte
+            const worker = await makeOcrWorker();                           // PDF scanné → OCR
+            try {
+                let out = '';
+                for(let p = 1; p <= Math.min(maxP, 4); p++){ const pg = await pdf.getPage(p); const vp = pg.getViewport({ scale: 2 }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; const { data } = await worker.recognize(c); out += (data.text || '') + '\n'; }
+                return out;
+            } finally { try { await worker.terminate(); } catch(_) {} }
+        }
+        async function readImage(file){ const worker = await makeOcrWorker(); try { const { data } = await worker.recognize(scaleToCanvas(await fileToImg(file))); return data.text || ''; } finally { try { await worker.terminate(); } catch(_) {} } }
+
+        // ---- Normalisation vers les champs de la fiche ----
+        const OPT_ETAT = ['Célibataire', 'Marié(e)', 'Divorcé(e)', 'Veuf(ve)'];
+        const OPT_GRADE = ['PES', 'PP', 'PPHC', 'PPE', 'PPE CE', 'A2', 'Autre'];
+        const OPT_SIT = ['Titulaire', 'Contractuel(le)', 'Autre'];
+        const OPT_ETAB = ['Lycée', 'Collège technique'];
+        function matchOption(val, opts){
+            const sq = s => fold(s).replace(/[^a-z0-9]/g, '');   // « Contractuel(le) » -> « contractuelle »
+            const f = sq(val); if(!f) return '';
+            const sorted = opts.slice().sort((a, b) => sq(b).length - sq(a).length);   // option la plus longue d'abord
+            for(const o of sorted){ if(sq(o) === f) return o; }                                   // 1) égalité exacte (PPHC ≠ PP)
+            for(const o of sorted){ const so = sq(o); if(so && (f.startsWith(so) || f.includes(so))) return o; }  // 2) la valeur contient l'option
+            if(f.length >= 4) for(const o of sorted){ const so = sq(o); if(so.startsWith(f)) return o; }          // 3) valeur = abréviation (« Marié » → « Marié(e) »)
+            return '';
+        }
+        function normDate(v){ v = String(v || '').trim(); if(!v) return ''; const p = s => ('0' + s).slice(-2); let m = v.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if(m) return `${p(m[3])}/${p(m[2])}/${m[1]}`; m = v.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if(m) return `${p(m[1])}/${p(m[2])}/${m[3]}`; return v; }
+        function normalizeFicheFields(o){
+            const d = { ...o };
+            if(d.dateNaissance) d.dateNaissance = normDate(d.dateNaissance);
+            if(d.dateRecrutement) d.dateRecrutement = normDate(d.dateRecrutement);
+            if(d.dateNote) d.dateNote = normDate(d.dateNote);
+            if(d.etatCivil) d.etatCivil = matchOption(d.etatCivil, OPT_ETAT) || d.etatCivil;
+            if(d.grade) d.grade = matchOption(d.grade, OPT_GRADE) || 'Autre';
+            if(d.situationAdmin) d.situationAdmin = matchOption(d.situationAdmin, OPT_SIT) || 'Autre';
+            if(d.etabType) d.etabType = matchOption(d.etabType, OPT_ETAB) || d.etabType;
+            if(d.derniereNote != null && d.derniereNote !== ''){ const mm = String(d.derniereNote).match(/(\d+[.,]?\d*)/); d.derniereNote = mm ? mm[1].replace(',', '.') : ''; }
+            if(d.telephone) d.telephone = String(d.telephone).replace(/[^\d+ ]/g, '').trim();
+            return d;
+        }
+        function aoaToObjects(rows){
+            if(!rows || rows.length < 2) return { objects: [], hasNom: false };
+            const headers = rows[0].map(mapHeader);
+            const hasNom = headers.indexOf('nom') >= 0;
+            const out = [];
+            if(hasNom) for(let i = 1; i < rows.length; i++){
+                const obj = {}; headers.forEach((k, idx) => { if(k){ const c = rows[i][idx]; const v = (c == null ? '' : String(c)).trim(); if(v) obj[k] = v; } });
+                if(obj.nom) out.push(normalizeFicheFields(obj));
+            }
+            return { objects: out, hasNom };
+        }
+        // Analyse d'un texte libre (fiche Word en prose, PDF, OCR de photo) : « Label : valeur ».
+        function parseFicheText(text){
+            const d = {};
+            const rules = [
+                ['nom', /nom(?:\s*(?:et|&|\/)\s*prenom)?$|^prenom/],
+                ['dateNaissance', /date\s*de?\s*naissance|^ne?\(?e?\)?\s*le/],
+                ['lieuNaissance', /lieu\s*de?\s*naissance|^lieu/],
+                ['email', /e-?mail|courriel/],
+                ['telephone', /tel|gsm|mobile|portable/],
+                ['etatCivil', /etat\s*civil/],
+                ['conjointNom', /conjoint/],
+                ['etablissement', /etablissement|^lycee|^college/],
+                ['cre', /commissariat|c\.?r\.?e|^region/],
+                ['grade', /grade/],
+                ['matricule', /matricule|cnrps/],
+                ['situationAdmin', /situation/],
+                ['dateRecrutement', /recrut/],
+                ['dateNote', /date\s*(?:de\s*)?(?:la\s*)?note/],
+                ['derniereNote', /note/],
+                ['inspecteur', /inspecteur/]
+            ];
+            for(const raw of String(text || '').split(/\r?\n/)){
+                const idx = raw.indexOf(':'); if(idx < 0) continue;
+                const label = fold(raw.slice(0, idx)).trim(); const value = raw.slice(idx + 1).trim();
+                if(!value || !label) continue;
+                for(const [key, re] of rules){ if(d[key] == null && re.test(label)){ d[key] = value; break; } }
+            }
+            return normalizeFicheFields(d);
+        }
+        // Pré-remplit les champs de la fiche ouverte (sans toucher à l'emploi du temps / classes).
+        function prefillForm(d){
+            let n = 0;
+            const flash = el => { if(!el) return; const prev = el.style.backgroundColor; el.style.backgroundColor = '#fef9c3'; setTimeout(() => { el.style.backgroundColor = prev; }, 4000); };
+            const setTxt = (id, val) => { if(val == null || val === '') return; const el = $(id); if(!el) return; el.value = val; flash(el); n++; };
+            const setSel = (id, val, opts, fb) => { if(!val) return; const el = $(id); if(!el) return; const m = matchOption(val, opts) || fb || ''; if(m){ el.value = m; flash(el); n++; } };
+            setTxt('f-nom', d.nom);
+            setTxt('f-date-naissance', normDate(d.dateNaissance));
+            setTxt('f-lieu-naissance', d.lieuNaissance);
+            setTxt('f-tel', d.telephone);
+            setTxt('f-email', d.email);
+            setSel('f-etat-civil', d.etatCivil, OPT_ETAT);
+            setTxt('f-conjoint-nom', d.conjointNom);
+            setTxt('f-conjoint-prof', d.conjointProfession);
+            setSel('f-etab-type', d.etabType, OPT_ETAB);
+            setTxt('f-etab', d.etablissement);
+            setTxt('f-heures1', d.heures1);
+            setTxt('f-etab2', d.etablissement2);
+            setTxt('f-heures2', d.heures2);
+            setTxt('f-cre', d.cre);
+            setSel('f-grade', d.grade, OPT_GRADE, 'Autre');
+            setTxt('f-matricule', d.matricule);
+            setSel('f-situation', d.situationAdmin, OPT_SIT, 'Autre');
+            setTxt('f-date-recrutement', normDate(d.dateRecrutement));
+            setTxt('f-note', d.derniereNote);
+            setTxt('f-inspecteur', d.inspecteur);
+            setTxt('f-date-note', normDate(d.dateNote));
+            try { computeHeures(); } catch(_) {}
+            try { refreshEtabColors(); } catch(_) {}
+            try { scheduleDraft(); } catch(_) {}
+            return n;
+        }
+        // Entrée « Remplir depuis un fichier » (fiche ouverte, 1 enseignant).
+        window.importDocToForm = async function(file){
+            if(!file) return;
+            const name = (file.name || '').toLowerCase(), type = file.type || '';
+            const prog = m => notify(m, 'info', 25000);
+            try {
+                let partial = null, many = 0;
+                if(/\.(xlsx|xls)$/.test(name)){ prog('Lecture du fichier Excel…'); const { objects } = aoaToObjects(await readSpreadsheetAOA(file)); if(!objects.length) throw new Error("aucun enseignant (colonne « Nom ») trouvé"); partial = objects[0]; many = objects.length; }
+                else if(/\.docx$/.test(name)){ prog('Lecture du document Word…'); const { tables, text } = await readDocx(file); let objs = []; for(const t of tables){ const r = aoaToObjects(t); if(r.hasNom) objs = objs.concat(r.objects); } if(objs.length){ partial = objs[0]; many = objs.length; } else partial = parseFicheText(text); }
+                else if(/\.csv$/.test(name) || type.includes('csv')){ prog('Lecture du CSV…'); const { objects } = aoaToObjects(parseCSV(await file.text())); if(!objects.length) throw new Error("aucun enseignant (colonne « Nom ») trouvé"); partial = objects[0]; many = objects.length; }
+                else if(/\.pdf$/.test(name) || type === 'application/pdf'){ prog('Lecture du PDF… (un PDF scanné est lu par OCR et peut prendre un moment)'); partial = parseFicheText(await readPdf(file)); }
+                else if(type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|gif|heic)$/.test(name)){ prog("Lecture de la photo (OCR sur l'appareil)… cela peut prendre un moment."); partial = parseFicheText(await readImage(file)); }
+                else throw new Error('format non pris en charge (utilisez Word, PDF, photo ou Excel)');
+
+                if(!partial || !Object.keys(partial).length){ notify("Aucune information exploitable détectée. Vous pouvez compléter la fiche manuellement.", "warn", 7000); return; }
+                const n = prefillForm(partial);
+                if(n === 0){ notify("Fichier lu, mais aucun champ reconnu automatiquement.", "warn", 6000); return; }
+                let msg = `${n} champ(s) pré-rempli(s) en jaune. Vérifiez, corrigez si besoin, puis enregistrez.`;
+                if(many > 1) msg += ` Ce fichier contient ${many} enseignants : pour tous les créer d'un coup, l'inspecteur peut utiliser « Importer (Excel/CSV) ».`;
+                notify(msg, "success", 9000);
+            } catch(e){
+                const m = (e && e.message) || String(e);
+                if(/indisponible|Chargement impossible/i.test(m)) notify("La lecture des photos et PDF scannés fonctionne dans l'application Windows/Android. Sur le web, utilisez Excel, Word (.docx) ou CSV.", "error", 9000);
+                else notify("Impossible de lire ce fichier : " + m + ".", "error", 8000);
+            }
+        };
+        // Routeur de l'import EN LOT (modal inspecteur) : Excel / CSV / tableau Word.
+        function handleImportFile(file){
+            const name = (file.name || '').toLowerCase();
+            const setErr = m => { $('import-status').innerText = m; $('import-go').disabled = true; };
+            $('import-status').innerText = 'Lecture du fichier…'; $('import-go').disabled = true;
+            (async () => {
+                try {
+                    let res = { objects: [], hasNom: false };
+                    if(/\.(xlsx|xls)$/.test(name)) res = aoaToObjects(await readSpreadsheetAOA(file));
+                    else if(/\.docx$/.test(name)){ const { tables } = await readDocx(file); let objs = [], hasNom = false; for(const t of tables){ const r = aoaToObjects(t); if(r.hasNom){ hasNom = true; objs = objs.concat(r.objects); } } res = { objects: objs, hasNom }; }
+                    else res = aoaToObjects(parseCSV(await file.text()));
+                    if(!res.hasNom){ setErr("Colonne « Nom » introuvable. La 1re ligne doit contenir les en-têtes (dont « Nom »)."); return; }
+                    importRows = res.objects;
+                    if(!importRows.length){ setErr("Aucune ligne de données exploitable."); return; }
+                    $('import-status').innerText = `${importRows.length} enseignant(s) détecté(s). Cliquez sur « Importer ».`;
+                    $('import-go').disabled = false;
+                } catch(e){ setErr("Fichier illisible : " + ((e && e.message) || e) + "."); }
+            })();
         }
         window.runImport = async function(){
             if(!importRows.length || !db || !myCode) return;
@@ -2519,6 +2739,7 @@
             if(f) restoreBackup(f);
         });
         $('import-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if(f) handleImportFile(f); });
+        $('doc-prefill-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if(f) window.importDocToForm(f); e.target.value = ''; });
         // Site installable (PWA) : le service worker ne gère QUE les fichiers du site enseignants.
         // Inutile (et indésirable) dans l'app installée Electron/Capacitor : on ne l'enregistre pas.
         if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isPackagedApp()){
