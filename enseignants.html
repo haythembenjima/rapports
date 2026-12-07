@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <!-- Politique de sécurité du contenu (CSP) — appliquée à la version web ; retirée de l'APK par prepare-www.mjs. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.emailjs.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.emailjs.com https://nominatim.openstreetmap.org; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
     <meta name="theme-color" content="#4338ca">
@@ -134,6 +134,28 @@
             <div class="flex justify-end gap-2">
                 <button onclick="closeImport()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100">Fermer</button>
                 <button id="import-go" onclick="runImport()" disabled class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"><i class="fas fa-file-import"></i> Importer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tournée GPS : itinéraire vers les lycées + visites du jour selon l'horaire -->
+    <div id="tournee-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[60] flex items-start justify-center p-3 ui-sans overflow-y-auto">
+        <div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full p-5 my-4">
+            <div class="flex items-center justify-between mb-1">
+                <h3 class="font-bold text-lg"><i class="fas fa-route text-teal-600"></i> Tournée GPS — visites du jour</h3>
+                <button onclick="closeTournee()" class="text-gray-400 hover:text-gray-700 text-xl px-2">&times;</button>
+            </div>
+            <p id="tournee-day" class="text-sm text-gray-600 mb-3"></p>
+            <div class="flex flex-wrap gap-2 items-center mb-2">
+                <button onclick="locateMe()" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-location-crosshairs"></i> Me localiser</button>
+                <button onclick="nearbyOnMaps()" title="Ouvrir Google Maps centré sur ma position avec les lycées proches" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-map-location-dot"></i> Lycées autour de moi (Maps)</button>
+                <button onclick="geocodeAllEtabs()" title="Localiser automatiquement tous les lycées par leur nom (approx., corrigeable)" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-magnifying-glass-location"></i> Localiser les lycées</button>
+                <label class="text-xs text-gray-600 flex items-center gap-1 ml-auto"><input type="checkbox" id="tournee-today-only" checked onchange="renderTournee()"> Visites d'aujourd'hui seulement</label>
+            </div>
+            <p id="tournee-status" class="text-xs text-gray-500 mb-2"></p>
+            <div id="tournee-list" class="divide-y border-t"></div>
+            <div class="flex justify-end mt-4">
+                <button onclick="closeTournee()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100">Fermer</button>
             </div>
         </div>
     </div>
@@ -702,6 +724,7 @@
             </div>
             <button onclick="openDedup()" title="Repérer et fusionner les fiches en double" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-clone"></i> Doublons</button>
             <button onclick="openArchives()" title="Archiver l'année scolaire et consulter les archives" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-box-archive"></i> Archives</button>
+            <button onclick="openTournee()" title="Itinéraire GPS vers les lycées et visites du jour selon l'horaire" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-route"></i> Tournée GPS</button>
             <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-csv"></i> Export CSV</button>
             <button onclick="openExportDocs()" title="Exporter les fiches affichées (PDF ou Word), une par page" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-export"></i> Fiches PDF/Word</button>
             <button onclick="openImport()" title="Créer des fiches en lot depuis un fichier Excel, CSV ou Word" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-import"></i> Importer (Excel/CSV)</button>
@@ -1434,7 +1457,7 @@
             if(myCode || !emailUser()) return;
             const ref = inspProfileDoc(currentUser.uid);
             const s = await getDoc(ref);
-            if(s.exists() && s.data().code){ myCode = s.data().code; myEmailCfg = s.data().emailjs || null; }
+            if(s.exists() && s.data().code){ myCode = s.data().code; myEmailCfg = s.data().emailjs || null; myEtabGeo = s.data().etabGeo || {}; }
             else {
                 // Code inspecteur long (12 car.) : il circule dans les liens/QR partagés et
                 // route les fiches ; difficile à deviner. (Les codes existants restent valides.)
@@ -2203,7 +2226,7 @@
             const list = Object.values(groups).sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
             $('etabs-body').innerHTML = list.length ? list.map(g => `
                 <tr class="border-t hover:bg-indigo-50/40">
-                    <td class="p-2.5"><button class="text-indigo-700 font-semibold hover:underline" onclick="filterByEtab('${escapeHtml(g.name).replace(/'/g, "\\'")}')">${escapeHtml(g.name)}</button></td>
+                    <td class="p-2.5"><button class="text-indigo-700 font-semibold hover:underline" onclick="filterByEtab('${escapeHtml(g.name).replace(/'/g, "\\'")}')">${escapeHtml(g.name)}</button>${g.name && !g.name.startsWith('—') ? ` <button title="Itinéraire GPS vers ce lycée" onclick="routeToEtab('${escapeHtml(g.name).replace(/'/g, "\\'")}')" class="ml-1 text-teal-600 hover:text-teal-800"><i class="fas fa-route"></i></button>` : ''}</td>
                     <td class="p-2.5 text-center">${g.n}</td>
                     <td class="p-2.5 text-center">${g.eleves}</td>
                     <td class="p-2.5 text-center">${g.heures ? (Number.isInteger(g.heures) ? g.heures : g.heures.toFixed(1)) : '—'}</td>
@@ -2214,6 +2237,117 @@
         window.filterByEtab = function(name){
             $('adm-search').value = name;
             setViewMode('liste');
+        };
+
+        // ====================================================================
+        //  TOURNÉE GPS : itinéraire vers les lycées (Maps) + visites du jour
+        //  selon l'horaire + tri par proximité quand le GPS est disponible.
+        //  Les coordonnées par lycée sont stockées dans le profil inspecteur
+        //  (enseignants_config/insp_<uid>) — aucune modification des règles.
+        // ====================================================================
+        let myEtabGeo = {};     // { cléNom: {lat,lng,label,src,ts} }
+        let myPos = null;       // position actuelle { lat, lng }
+        const gpsNative = () => !!(window.__cap && window.__cap.isNative);
+        const geoKey = name => fold(name).replace(/\s+/g, ' ').trim();
+        function openExternal(url){ try { if(gpsNative()) window.open(url, '_system'); else window.open(url, '_blank', 'noopener'); } catch(_) { location.href = url; } }
+        function etabCre(name){ const r = myRows().find(x => (x.etablissement || '').trim() === name); return r && r.cre ? ', ' + r.cre : ''; }
+        function mapsDir(name){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(name + etabCre(name) + ', Tunisie'); }
+        window.routeToEtab = function(name){ if(name) openExternal(mapsDir(name)); };
+        function haversineKm(a, b){ const R = 6371, toR = d => d * Math.PI / 180; const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng); const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); }
+
+        async function getPosition(){
+            if(gpsNative() && window.__cap.Geolocation){
+                try { await window.__cap.Geolocation.requestPermissions(); } catch(_) {}
+                const p = await window.__cap.Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000 });
+                return { lat: p.coords.latitude, lng: p.coords.longitude };
+            }
+            if(!navigator.geolocation) throw new Error('géolocalisation non disponible sur cet appareil');
+            return await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(
+                p => res({ lat: p.coords.latitude, lng: p.coords.longitude }),
+                e => rej(new Error(e && e.code === 1 ? 'permission refusée' : (e && e.code === 3 ? 'délai dépassé' : 'position indisponible'))),
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }));
+        }
+        window.locateMe = async function(){
+            $('tournee-status').innerText = 'Localisation en cours…';
+            try { myPos = await getPosition(); $('tournee-status').innerText = `Position obtenue (${myPos.lat.toFixed(4)}, ${myPos.lng.toFixed(4)}). Lycées triés du plus proche au plus loin.`; renderTournee(); }
+            catch(e){ myPos = null; $('tournee-status').innerText = 'Localisation impossible : ' + e.message + '. Essayez « Lycées autour de moi (Maps) ».'; }
+        };
+        window.nearbyOnMaps = function(){
+            const q = encodeURIComponent('lycée');
+            openExternal(myPos ? `https://www.google.com/maps/search/${q}/@${myPos.lat},${myPos.lng},14z` : `https://www.google.com/maps/search/${q}`);
+        };
+        async function saveEtabGeo(){ if(emailUser() && currentUser){ try { await updateDoc(inspProfileDoc(currentUser.uid), { etabGeo: myEtabGeo }); } catch(_) {} } }
+        async function geocodeName(name){
+            const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tn&q=' + encodeURIComponent(name + etabCre(name) + ', Tunisie');
+            const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const j = await resp.json();
+            return (Array.isArray(j) && j.length) ? { lat: parseFloat(j[0].lat), lng: parseFloat(j[0].lon), label: j[0].display_name } : null;
+        }
+        window.geocodeAllEtabs = async function(){
+            const names = [...new Set(myRows().map(r => (r.etablissement || '').trim()).filter(n => n && !n.startsWith('—')))];
+            const todo = names.filter(n => !myEtabGeo[geoKey(n)]);
+            if(!todo.length){ $('tournee-status').innerText = 'Tous les lycées connus sont déjà localisés.'; return; }
+            let ok = 0;
+            for(let i = 0; i < todo.length; i++){
+                $('tournee-status').innerText = `Localisation ${i + 1}/${todo.length} : ${todo[i]}…`;
+                try { const g = await geocodeName(todo[i]); if(g){ myEtabGeo[geoKey(todo[i])] = { ...g, src: 'auto', ts: Date.now() }; ok++; } } catch(_) {}
+                await new Promise(r => setTimeout(r, 1100));   // limite Nominatim : 1 requête/seconde
+            }
+            await saveEtabGeo();
+            $('tournee-status').innerText = `${ok}/${todo.length} lycée(s) localisé(s) automatiquement. ${ok < todo.length ? 'Pour les autres : bouton « ici » sur place.' : ''}`;
+            renderTournee();
+        };
+        window.setEtabHere = async function(name){
+            try { const p = await getPosition(); myEtabGeo[geoKey(name)] = { lat: p.lat, lng: p.lng, label: 'relevé sur place', src: 'manual', ts: Date.now() }; await saveEtabGeo(); notify(`Position de « ${name} » enregistrée.`, 'success'); renderTournee(); }
+            catch(e){ notify('Localisation impossible : ' + e.message, 'error', 6000); }
+        };
+        // Horaire : jour et créneau courants (clés DAYS/SLOTS).
+        function todayKey(){ return ({ 1: 'lun', 2: 'mar', 3: 'mer', 4: 'jeu', 5: 'ven', 6: 'sam' })[new Date().getDay()] || null; }
+        function nowSlot(){ const h = new Date().getHours(); for(const [k] of SLOTS){ const [a, b] = k.split('-').map(Number); if(h >= a && h < b) return k; } return null; }
+        function slotsToday(r, dk){ return dk ? SLOTS.filter(([sk]) => (r.emploi || {})[`${dk}_${sk}`]).map(([sk, sl]) => sl) : []; }
+
+        window.openTournee = function(){
+            const dk = todayKey(), ns = nowSlot();
+            const dayLabel = (DAYS.find(([k]) => k === dk) || [])[1] || "Aujourd'hui (hors jours d'école)";
+            const slotLabel = (SLOTS.find(([k]) => k === ns) || [])[1];
+            $('tournee-day').innerHTML = `<b>${escapeHtml(dayLabel)}</b>${slotLabel ? ` — créneau en cours : <b>${escapeHtml(slotLabel)}</b>` : ' — hors créneau de cours'}`;
+            $('tournee-status').innerText = '';
+            renderTournee();
+            $('tournee-modal').classList.remove('hidden');
+        };
+        window.closeTournee = function(){ $('tournee-modal').classList.add('hidden'); };
+        window.renderTournee = function(){
+            const dk = todayKey(), ns = nowSlot();
+            const todayOnly = $('tournee-today-only').checked;
+            const groups = {};
+            for(const r of myRows()){
+                const name = (r.etablissement || '').trim(); if(!name || name.startsWith('—')) continue;
+                const st = slotsToday(r, dk);
+                if(todayOnly && !st.length) continue;
+                (groups[name] || (groups[name] = { name, teachers: [] })).teachers.push({ nom: r.nom, slots: st, now: ns ? !!(r.emploi || {})[`${dk}_${ns}`] : false });
+            }
+            let list = Object.values(groups);
+            for(const g of list){ g.geo = myEtabGeo[geoKey(g.name)] || null; g.dist = (myPos && g.geo) ? haversineKm(myPos, g.geo) : null; }
+            list.sort((a, b) => (a.dist != null && b.dist != null) ? a.dist - b.dist : (a.dist != null ? -1 : (b.dist != null ? 1 : fold(a.name).localeCompare(fold(b.name)))));
+            if(!list.length){ $('tournee-list').innerHTML = `<p class="p-5 text-center text-gray-400">${todayOnly ? "Aucune visite programmée aujourd'hui selon les emplois du temps." : 'Aucun lycée renseigné.'}</p>`; return; }
+            $('tournee-list').innerHTML = list.map(g => {
+                const esc = escapeHtml(g.name).replace(/'/g, "\\'");
+                const dist = g.dist != null ? `<span class="text-teal-700 font-semibold text-sm">${g.dist.toFixed(1)} km</span>` : (g.geo ? '' : '<span class="text-gray-400 text-xs">position ?</span>');
+                const teachers = g.teachers.sort((a, b) => (b.now ? 1 : 0) - (a.now ? 1 : 0)).map(t =>
+                    `<li class="${t.now ? 'font-semibold text-teal-800' : ''}">${escapeHtml(t.nom)}${t.slots.length ? ` <span class="text-gray-500 text-xs">— ${escapeHtml(t.slots.join(', '))}</span>` : ''}${t.now ? ' <span class="text-[10px] bg-teal-100 text-teal-800 px-1 rounded">maintenant</span>' : ''}</li>`).join('');
+                const geoBtn = g.geo
+                    ? `<button onclick="setEtabHere('${esc}')" title="Mettre à jour avec ma position actuelle" class="text-gray-400 hover:text-teal-700 text-xs"><i class="fas fa-location-dot"></i></button>`
+                    : `<button onclick="setEtabHere('${esc}')" title="Je suis sur place : enregistrer la position de ce lycée" class="text-amber-600 hover:text-amber-800 text-xs"><i class="fas fa-location-dot"></i> ici</button>`;
+                return `<div class="py-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="font-semibold text-indigo-900">${escapeHtml(g.name)} <span class="text-gray-400 text-xs font-normal">(${g.teachers.length})</span></div>
+                        <div class="flex items-center gap-3">${dist} ${geoBtn}
+                            <button onclick="routeToEtab('${esc}')" class="bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded text-xs"><i class="fas fa-route"></i> Itinéraire</button>
+                        </div>
+                    </div>
+                    <ul class="list-disc ml-5 mt-1 text-sm text-gray-700">${teachers}</ul>
+                </div>`;
+            }).join('');
         };
         // ---------- DÉDUPLICATION (fusion des fiches en double) ----------
         function ficheScore(r){
