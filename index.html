@@ -594,8 +594,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.31.0';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.31.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.31.1';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.31.1';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -1824,13 +1824,38 @@ ${buildJargonGuide()}`;
             t.innerText = String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
             if(s >= 300 && _voiceRec && _voiceRec.state === 'recording'){ _voiceRec.stop(); notify("Durée maximale (5 min) atteinte.", "info"); }
         }
+        // Aide à la réactivation du micro après un refus, selon la plateforme.
+        function micHelp(){
+            if(/Electron/i.test(navigator.userAgent))
+                return "Sous Windows : Paramètres > Confidentialité et sécurité > Microphone > activez « Autoriser les applications à accéder au micro », puis relancez l'application.";
+            if(isNativeApp())
+                return "Sur Android : Paramètres du téléphone > Applications > « Rapport Inspection » > Autorisations > Microphone > Autoriser. Puis rouvrez l'application.";
+            return "Dans le navigateur : touchez le cadenas 🔒 (ou l'icône de site) à gauche de l'adresse, mettez « Microphone » sur Autoriser, puis rechargez la page.";
+        }
         window.toggleVoiceRecord = async function(){
             if(_voiceRec && _voiceRec.state === 'recording'){ _voiceRec.stop(); return; }
             if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
                 notify("Enregistrement audio indisponible ici. Saisissez votre description dans la zone de texte puis « Rédiger le rapport (IA) ».", "warn", 9000); return;
             }
+            // Le micro exige un contexte sécurisé (https) — sauf dans l'application installée (Windows/Android).
+            if(!window.isSecureContext && !isNativeApp() && !/Electron/i.test(navigator.userAgent)){
+                notify("Le micro nécessite une connexion sécurisée (https://). Ouvrez le site en https:// (ou installez l'application). Sinon, saisissez votre description puis « Rédiger le rapport (IA) ».", "error", 11000); return;
+            }
             try { _voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-            catch(e){ notify("Micro refusé ou indisponible. Saisissez votre description puis « Rédiger le rapport (IA) ».", "error", 9000); return; }
+            catch(e){
+                const n = (e && e.name) || '';
+                let msg;
+                if(n === 'NotAllowedError' || n === 'SecurityError' || n === 'PermissionDeniedError')
+                    msg = "Micro refusé. " + micHelp() + " Vous pouvez aussi saisir votre description puis « Rédiger le rapport (IA) ».";
+                else if(n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError')
+                    msg = "Aucun micro détecté sur cet appareil. Branchez/activez un micro, ou saisissez votre description puis « Rédiger le rapport (IA) ».";
+                else if(n === 'NotReadableError' || n === 'TrackStartError' || n === 'AbortError')
+                    msg = "Le micro est déjà utilisé par une autre application (appel, visio, enregistreur…). Fermez-la, puis réessayez.";
+                else
+                    msg = "Micro indisponible" + (n ? " (" + n + ")" : "") + ". Saisissez votre description puis « Rédiger le rapport (IA) ».";
+                notify(msg, "error", 11000);
+                return;
+            }
             const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'].find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(_) { return false; } }) || '';
             _voiceChunks = [];
             try { _voiceRec = new MediaRecorder(_voiceStream, mime ? { mimeType: mime } : undefined); }
