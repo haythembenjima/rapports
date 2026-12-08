@@ -194,7 +194,7 @@
             <button id="admin-login-btn" onclick="window.toggleAdmin()" class="bg-gray-700 hover:bg-gray-800 text-white px-3 py-1 rounded shadow text-xs uppercase font-bold">
                 <i class="fas fa-lock"></i> Admin
             </button>
-            <span id="app-version" class="text-[10px] font-bold text-gray-400 px-1" title="Version installée">v1.30.0</span>
+            <span id="app-version" class="text-[10px] font-bold text-gray-400 px-1" title="Version installée">v1.31.0</span>
         </div>
     </div>
 
@@ -594,8 +594,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.30.0';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.30.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.31.0';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.31.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -661,6 +661,7 @@
         let currentReports = [];            // cache des rapports chargés (pour CSV / suppression / stats)
         const DEFAULT_PASS = "admin2026", CONFIG_PATH = 'config/admin';   // chemin à 6 segments (document Firestore valide)
         let currentAdminPassHash = null;    // hash SHA-256 du mot de passe admin courant
+        let adminOwnerUid = null;           // uid du compte e-mail « propriétaire » (réinitialisation par e-mail)
         const DRAFT_KEY = 'inspection_draft_v2';
 
         const gridData = [
@@ -2949,7 +2950,10 @@ ${buildJargonGuide()}`;
         async function loadAdminSettings() {
              try {
                 const d = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH));
-                if(d.exists() && d.data().passwordHash) currentAdminPassHash = d.data().passwordHash;
+                if(d.exists()){
+                    if(d.data().passwordHash) currentAdminPassHash = d.data().passwordHash;
+                    adminOwnerUid = d.data().ownerUid || null;
+                }
              } catch(e){}
         }
 
@@ -2970,7 +2974,12 @@ ${buildJargonGuide()}`;
                  document.getElementById('admin-login-btn').innerHTML = '<i class="fas fa-unlock"></i> Sortir';
                  window.renderHistory();
                  notify("Mode administrateur activé.", "success");
-             } else notify("Mot de passe incorrect.", "error");
+             } else {
+                 notify("Mot de passe incorrect.", "error");
+                 if(await appConfirm("Mot de passe oublié ?\n\nVous pouvez le réinitialiser en prouvant votre identité par votre compte e-mail. Lancer la réinitialisation ?")){
+                     await window.resetAdminPassword();
+                 }
+             }
         };
 
         window.changePassword = async function() {
@@ -2979,11 +2988,42 @@ ${buildJargonGuide()}`;
              const hash = await hashText(n.trim());
              try {
                  if(!isLocalMode) {
-                     await setDoc(doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH), { passwordHash: hash });
+                     const emailUser = currentUser && !currentUser.isAnonymous && currentUser.email ? currentUser.uid : undefined;
+                     const payload = { passwordHash: hash };
+                     if(emailUser) payload.ownerUid = emailUser;   // verrouille la réinitialisation au compte e-mail
+                     await setDoc(doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH), payload, { merge: true });
+                     if(emailUser) adminOwnerUid = emailUser;
                  }
                  currentAdminPassHash = hash;
                  notify("Mot de passe modifié.", "success");
              } catch(e) { notify("Erreur : impossible de sauvegarder le mot de passe.", "error"); }
+        };
+
+        // Réinitialisation du mot de passe administrateur, vérifiée par le compte e-mail (Firebase Auth).
+        // Aucune récupération en clair n'est possible (seul un hash est stocké) : on en définit un nouveau,
+        // après preuve de possession de l'e-mail (connexion au compte — réinitialisable par e-mail lui-même).
+        window.resetAdminPassword = async function() {
+             if(isLocalMode || !db){ notify("Connexion à Internet requise pour la réinitialisation par e-mail.", "error", 6000); return; }
+             const emailUser = currentUser && !currentUser.isAnonymous && currentUser.email;
+             if(!emailUser){
+                 if(await appConfirm("Pour réinitialiser le mot de passe administrateur, connectez-vous d'abord avec votre compte e-mail (bouton COMPTE).\n\nSi vous avez aussi oublié le mot de passe de ce compte, utilisez « Mot de passe oublié ? » dans la fenêtre Compte : vous recevrez un e-mail de réinitialisation.\n\nOuvrir la fenêtre Compte maintenant ?")){
+                     window.openAccount();
+                 }
+                 return;
+             }
+             await loadAdminSettings();   // récupère ownerUid éventuel
+             if(adminOwnerUid && adminOwnerUid !== currentUser.uid){
+                 notify("Le compte « " + emailUser + " » n'est pas le propriétaire du mot de passe administrateur. Connectez-vous avec le compte qui l'a défini (ou utilisez « Mot de passe oublié ? » de ce compte).", "error", 10000);
+                 return;
+             }
+             const n = await uiPrompt("Identité vérifiée (" + emailUser + ").\nNouveau mot de passe administrateur :", {password:true});
+             if(!n || !n.trim()) return;
+             const hash = await hashText(n.trim());
+             try {
+                 await setDoc(doc(db, 'artifacts', appId, 'public', 'data', CONFIG_PATH), { passwordHash: hash, ownerUid: currentUser.uid }, { merge: true });
+                 currentAdminPassHash = hash; adminOwnerUid = currentUser.uid;
+                 notify("Mot de passe administrateur réinitialisé. Ouvrez le mode Admin avec ce nouveau mot de passe.", "success", 9000);
+             } catch(e) { notify("Erreur : impossible d'enregistrer le nouveau mot de passe (" + (e.message || e) + ").", "error", 8000); }
         };
 
         window.deleteAll = async function() {
