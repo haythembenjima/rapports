@@ -1,10 +1,10 @@
 # Rapport d'Inspection — Gestion
 
 [![Télécharger pour Windows](https://img.shields.io/badge/Télécharger-Windows%20(.exe)-1d4ed8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/haythembenjima/rapports/releases/latest/download/Rapport-Inspection-Setup.exe)
-[![Télécharger pour Android](https://img.shields.io/badge/Télécharger-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/haythembenjima/rapports/releases/download/android-v1.30.0/Rapport-Inspection.apk)
+[![Télécharger pour Android](https://img.shields.io/badge/Télécharger-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/haythembenjima/rapports/releases/download/android-v1.31.0/Rapport-Inspection.apk)
 
 > **⬇️ Windows :** [**Installateur (.exe)**](https://github.com/haythembenjima/rapports/releases/latest/download/Rapport-Inspection-Setup.exe) — lien toujours à jour (dernière version).
-> **📱 Android :** [**Application (.apk)**](https://github.com/haythembenjima/rapports/releases/download/android-v1.30.0/Rapport-Inspection.apk) — installez puis autorisez les « sources inconnues ».
+> **📱 Android :** [**Application (.apk)**](https://github.com/haythembenjima/rapports/releases/download/android-v1.31.0/Rapport-Inspection.apk) — installez puis autorisez les « sources inconnues ».
 > &nbsp;·&nbsp; [Toutes les versions](https://github.com/haythembenjima/rapports/releases)
 
 Application de rédaction des rapports d'évaluation d'inspection pédagogique
@@ -42,6 +42,11 @@ Elle fonctionne de trois façons :
   effectif, leçon, date, nature…) à partir de ce qui est dit, puis **demande les informations
   manquantes** dans une petite fenêtre. On peut aussi **écrire/coller** la description au lieu de la
   dicter. *(Requiert Internet + clé API Gemini ; micro autorisé.)*
+- **Mode administrateur** (bouton **Admin**) : protégé par un mot de passe (par défaut `admin2026`,
+  modifiable). **Mot de passe oublié** : à l'invite Admin, choisissez « réinitialiser » — l'opération
+  est vérifiée par votre **compte e-mail** (bouton Compte). Si vous avez aussi oublié ce mot de passe
+  de compte, « Mot de passe oublié ? » dans la fenêtre Compte vous envoie un **e-mail de
+  réinitialisation** (Firebase) ; une fois connecté, vous définissez un nouveau mot de passe admin.
 
 ## Base des enseignants — fiche en ligne ([`enseignants.html`](./enseignants.html))
 
