@@ -194,7 +194,7 @@
             <button id="admin-login-btn" onclick="window.toggleAdmin()" class="bg-gray-700 hover:bg-gray-800 text-white px-3 py-1 rounded shadow text-xs uppercase font-bold">
                 <i class="fas fa-lock"></i> Admin
             </button>
-            <span id="app-version" class="text-[10px] font-bold text-gray-400 px-1" title="Version installée">v1.29.0</span>
+            <span id="app-version" class="text-[10px] font-bold text-gray-400 px-1" title="Version installée">v1.30.0</span>
         </div>
     </div>
 
@@ -206,6 +206,19 @@
 
     <!-- MODALE DE CONFIRMATION (remplace confirm() natif, qui casse le focus clavier
          dans Electron/WebView : après le dialogue, impossible d'écrire dans les champs) -->
+    <!-- Compléter les informations manquantes (après dictée vocale / IA) -->
+    <div id="voice-missing-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-5 max-h-[85vh] overflow-y-auto">
+            <h3 class="font-bold text-lg mb-1"><i class="fas fa-clipboard-question text-violet-600"></i> Compléter les informations</h3>
+            <p class="text-sm text-gray-600 mb-3">Ces informations n'ont pas été trouvées dans votre description. Complétez-les pour finaliser le rapport (laissez vide si non applicable).</p>
+            <div id="voice-missing-body" class="space-y-2"></div>
+            <div class="flex gap-2 justify-end mt-4">
+                <button onclick="window.closeVoiceMissing()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold text-sm">Plus tard</button>
+                <button onclick="window.applyVoiceMissing()" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded font-bold text-sm">Valider</button>
+            </div>
+        </div>
+    </div>
+
     <div id="confirm-modal" class="no-print hidden fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4 font-sans">
         <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-5">
             <p id="confirm-message" class="text-sm text-gray-800 mb-4 whitespace-pre-line"></p>
@@ -309,6 +322,18 @@
                     <textarea id="offline-notes" rows="3" class="w-full text-sm border rounded p-2 focus:outline-none focus:ring focus:ring-indigo-200" placeholder="Texte reconnu des notes (modifiable) — ou saisissez/collez ici vos notes brutes, puis cliquez sur Analyser…"></textarea>
                     <button type="button" id="btn-analyze-offline" onclick="window.analyzeNotesOffline()" class="mt-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-bolt"></i> Analyser (hors ligne) → remplir le rapport</button>
                 </div>
+            </div>
+
+            <!-- DICTÉE VOCALE -> RAPPORT COMPLET (IA) -->
+            <div class="no-print mb-5 bg-violet-50 border border-violet-200 rounded-lg p-3 font-sans">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-sm text-violet-900 font-bold"><i class="fas fa-microphone"></i> Dictée vocale → rapport complet :</span>
+                    <button type="button" id="btn-voice" onclick="window.toggleVoiceRecord()" class="bg-violet-600 hover:bg-violet-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-microphone"></i> Dicter (AR/FR)</button>
+                    <span id="voice-timer" class="text-sm font-mono text-violet-800 hidden">00:00</span>
+                    <button type="button" id="btn-voice-analyze" onclick="window.buildReportFromText()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-wand-magic-sparkles"></i> Rédiger le rapport (IA)</button>
+                </div>
+                <p class="text-xs text-gray-500 mt-1">Décrivez oralement la visite en <b>arabe ou en français</b> (enseignant, classe, nombre d'élèves, leçon, date, déroulement, points forts/faibles…). L'IA transcrit, rédige le rapport complet (description, observations, note, synthèse), <b>remplit les champs</b> et vous <b>demande ce qui manque</b>. Requiert Internet + clé API Gemini.</p>
+                <textarea id="voice-transcript" rows="3" class="mt-2 w-full text-sm border rounded p-2 focus:outline-none focus:ring focus:ring-violet-200" placeholder="La transcription apparaîtra ici (modifiable). Vous pouvez aussi écrire/coller directement votre description, puis cliquer « Rédiger le rapport (IA) »."></textarea>
             </div>
 
             <!-- EN-TÊTE EXACT SELON LE MODÈLE OFFICIEL (compact, sans cadre) -->
@@ -569,8 +594,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.29.0';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.29.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.30.0';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.30.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -1656,6 +1681,211 @@ Données :\n${ctx}`;
             window.refreshMobileCards && window.refreshMobileCards();
             return !!(data.description || obs.length || data.synthese);
         };
+
+        // ====================== DICTÉE VOCALE → RAPPORT COMPLET (IA) ======================
+        // Champs d'identité/contexte remplis par l'IA (clé IA -> id du champ du formulaire).
+        const VOICE_FIELD_MAP = {
+            teacher:'input-teacher', civility:'input-civility', grade:'input-grade',
+            establishment:'input-establishment', class:'input-class',
+            studentsPresent:'input-students-present', studentsTotal:'input-students-total',
+            subject:'input-subject', date:'input-date', nature:'input-nature', region:'input-region'
+        };
+        const VOICE_IMPORTANT = [
+            { id:'input-teacher', label:"Nom de l'enseignant" },
+            { id:'input-civility', label:"Civilité", options:['M.','Mme','Mlle'] },
+            { id:'input-grade', label:"Grade actuel" },
+            { id:'input-establishment', label:"Établissement" },
+            { id:'input-class', label:"Classe" },
+            { id:'input-students-present', label:"Élèves présents" },
+            { id:'input-students-total', label:"Effectif total" },
+            { id:'input-subject', label:"Leçon" },
+            { id:'input-date', label:"Date de la visite", placeholder:'jj/mm/aaaa' },
+            { id:'input-nature', label:"Nature de la visite", options:['Inspection','Assistance','Accompagnement'] }
+        ];
+        function voiceBuildPrompt(){
+            return `Tu es inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). On te fournit une DESCRIPTION d'une visite d'inspection, orale (audio) ou écrite, en ARABE ou en FRANÇAIS.
+1) Si un audio est fourni, transcris-le fidèlement.
+2) Rédige un rapport d'évaluation complet EN FRANÇAIS, style administratif officiel d'inspection.
+3) Extrais UNIQUEMENT les informations d'identité/contexte EXPLICITEMENT mentionnées (n'invente rien).
+
+Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) :
+{
+  "transcription": "transcription fidèle de l'audio, ou '' si texte fourni",
+  "fields": {
+    "teacher": "", "civility": "M.|Mme|Mlle", "grade": "", "establishment": "",
+    "class": "", "studentsPresent": "", "studentsTotal": "", "subject": "",
+    "date": "jj/mm/aaaa", "nature": "Inspection|Assistance|Accompagnement", "region": ""
+  },
+  "description": "Description factuelle du déroulement de la séance, 3e personne, au présent.",
+  "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
+  "scores": [20 entiers de 0 à 5 (0=néant…5=excellent), ordre EXACT du guide ci-dessous],
+  "note": 0,
+  "synthese": "1-2 phrases d'atouts, puis recommandations à l'infinitif (chaque ligne débutant par « - »), puis une conclusion d'encouragement.",
+  "missing": ["libellés en français des informations d'identité/contexte NON mentionnées, ex. 'Classe', 'Effectif total', 'Date de la visite'"]
+}
+
+Règles impératives :
+- Dans "fields", ne remplis QUE ce qui est explicitement dit ; sinon laisse "" ET ajoute le libellé correspondant à "missing".
+- "civility" : déduis le genre de l'enseignant s'il est évident, sinon "".
+- "observations" EXACTEMENT 6 éléments (2 à 4 phrases chacun). "scores" EXACTEMENT 20 entiers. "note" sur 20, cohérente avec les scores.
+- Accorde TOUT le texte au genre de l'enseignant. Réutilise le jargon du guide. N'invente aucun fait absent de la description.
+
+Guide de jargon par compétence (composantes ; tournures ; recommandations) :
+${buildJargonGuide()}`;
+        }
+        // Remplit les champs d'en-tête à partir de l'objet "fields" (ne remplace pas une saisie
+        // existante pour les champs texte ; applique toujours les listes déroulantes civilité/nature).
+        function applyVoiceFields(fields){
+            if(!fields || typeof fields !== 'object') return;
+            for(const [k, id] of Object.entries(VOICE_FIELD_MAP)){
+                const v = fields[k]; if(v == null || String(v).trim() === '') continue;
+                const el = document.getElementById(id); if(!el) continue;
+                const val = String(v).trim();
+                if(el.tagName === 'SELECT'){
+                    const opt = [...el.options].find(o => o.value.toLowerCase() === val.toLowerCase() || (o.text || '').toLowerCase() === val.toLowerCase());
+                    if(opt) el.value = opt.value;
+                } else if(!el.value.trim()){
+                    el.value = val;
+                }
+            }
+            window.saveDraft();
+        }
+        function voiceEmptyImportant(){
+            return VOICE_IMPORTANT.filter(f => { const el = document.getElementById(f.id); return el && !String(el.value).trim(); });
+        }
+        window.askVoiceMissing = function(){
+            const miss = voiceEmptyImportant();
+            if(!miss.length){ notify("Tous les champs importants sont renseignés.", "success"); return; }
+            document.getElementById('voice-missing-body').innerHTML = miss.map(f => {
+                const inner = f.options
+                    ? `<select id="vm-${f.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${f.options.map(o => `<option>${o}</option>`).join('')}</select>`
+                    : `<input id="vm-${f.id}" type="text" class="w-full border rounded px-2 py-1.5 text-sm" placeholder="${f.placeholder || ''}">`;
+                return `<label class="block"><span class="text-sm font-semibold text-gray-700">${f.label}</span>${inner}</label>`;
+            }).join('');
+            document.getElementById('voice-missing-modal').classList.remove('hidden');
+        };
+        window.closeVoiceMissing = function(){ document.getElementById('voice-missing-modal').classList.add('hidden'); };
+        window.applyVoiceMissing = function(){
+            VOICE_IMPORTANT.forEach(f => {
+                const inp = document.getElementById('vm-' + f.id); if(!inp) return;
+                const v = (inp.value || '').trim(); if(!v) return;
+                const el = document.getElementById(f.id); if(!el) return;
+                if(el.tagName === 'SELECT'){ const opt = [...el.options].find(o => o.value === v); if(opt) el.value = v; }
+                else el.value = v;
+            });
+            window.saveDraft();
+            window.refreshMobileCards && window.refreshMobileCards();
+            window.closeVoiceMissing();
+            notify("Informations complétées.", "success");
+        };
+        // Envoie la description (audio ou texte) à l'IA, remplit tout le rapport, puis demande les manques.
+        async function voiceProcess(parts){
+            const az = document.getElementById('btn-voice-analyze');
+            const azOld = az ? az.innerHTML : '';
+            if(az){ az.disabled = true; az.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Rédaction…'; }
+            try {
+                notify("Transcription et rédaction du rapport par l'IA…", "info", 5000);
+                const raw = await geminiGenerateParts(parts);
+                const data = parseJsonLoose(raw);
+                if(!data || typeof data !== 'object') throw new Error("Réponse IA illisible (format JSON attendu). Réessayez.");
+                if(data.transcription && String(data.transcription).trim()){
+                    const tt = document.getElementById('voice-transcript');
+                    if(tt && !tt.value.trim()) tt.value = String(data.transcription).trim();
+                }
+                applyVoiceFields(data.fields || {});
+                window.applyHandwrittenResult(raw);
+                notify("Rapport rédigé par l'IA. Vérifiez et complétez.", "success", 7000);
+                askVoiceMissingAuto();
+            } catch(e) {
+                notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou votre connexion"), "error", 9000);
+            } finally {
+                if(az){ az.disabled = false; az.innerHTML = azOld; }
+            }
+        }
+        function askVoiceMissingAuto(){ if(voiceEmptyImportant().length) window.askVoiceMissing(); }
+        window.buildReportFromText = async function(){
+            const txt = (document.getElementById('voice-transcript').value || '').trim();
+            if(!txt){ notify("Écrivez ou dictez d'abord une description de la visite.", "warn"); return; }
+            await voiceProcess([voiceBuildPrompt(), `Description fournie (texte) : "${txt.replace(/"/g, "'")}"`]);
+        };
+
+        // ----- Enregistrement audio + conversion en WAV 16 kHz mono (compatible Gemini) -----
+        let _voiceRec = null, _voiceChunks = [], _voiceStream = null, _voiceT0 = 0, _voiceTimer = null;
+        function setVoiceRecording(on){
+            const b = document.getElementById('btn-voice'), t = document.getElementById('voice-timer');
+            if(b){ b.innerHTML = on ? '<i class="fas fa-stop"></i> Arrêter' : '<i class="fas fa-microphone"></i> Dicter (AR/FR)';
+                   b.className = (on ? 'bg-red-600 hover:bg-red-700' : 'bg-violet-600 hover:bg-violet-700') + ' text-white px-3 py-1.5 rounded text-sm font-bold shadow'; }
+            if(t){ t.classList.toggle('hidden', !on); }
+        }
+        function voiceTick(){
+            const t = document.getElementById('voice-timer'); if(!t) return;
+            const s = Math.floor((Date.now() - _voiceT0) / 1000);
+            t.innerText = String(Math.floor(s/60)).padStart(2,'0') + ':' + String(s%60).padStart(2,'0');
+            if(s >= 300 && _voiceRec && _voiceRec.state === 'recording'){ _voiceRec.stop(); notify("Durée maximale (5 min) atteinte.", "info"); }
+        }
+        window.toggleVoiceRecord = async function(){
+            if(_voiceRec && _voiceRec.state === 'recording'){ _voiceRec.stop(); return; }
+            if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
+                notify("Enregistrement audio indisponible ici. Saisissez votre description dans la zone de texte puis « Rédiger le rapport (IA) ».", "warn", 9000); return;
+            }
+            try { _voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+            catch(e){ notify("Micro refusé ou indisponible. Saisissez votre description puis « Rédiger le rapport (IA) ».", "error", 9000); return; }
+            const mime = ['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'].find(m => { try { return MediaRecorder.isTypeSupported(m); } catch(_) { return false; } }) || '';
+            _voiceChunks = [];
+            try { _voiceRec = new MediaRecorder(_voiceStream, mime ? { mimeType: mime } : undefined); }
+            catch(_) { _voiceRec = new MediaRecorder(_voiceStream); }
+            _voiceRec.ondataavailable = e => { if(e.data && e.data.size) _voiceChunks.push(e.data); };
+            _voiceRec.onstop = async () => {
+                clearInterval(_voiceTimer);
+                try { _voiceStream.getTracks().forEach(t => t.stop()); } catch(_) {}
+                setVoiceRecording(false);
+                const blob = new Blob(_voiceChunks, { type: (_voiceRec && _voiceRec.mimeType) || 'audio/webm' });
+                if(!blob.size){ notify("Aucun son n'a été capté.", "warn"); return; }
+                await buildReportFromAudio(blob);
+            };
+            _voiceRec.start();
+            _voiceT0 = Date.now(); setVoiceRecording(true); voiceTick(); _voiceTimer = setInterval(voiceTick, 1000);
+        };
+        async function buildReportFromAudio(blob){
+            let part;
+            try {
+                const b64 = await audioBlobToWavBase64(blob, 16000);
+                part = { inlineData: { data: b64, mimeType: 'audio/wav' } };
+            } catch(e){
+                // Repli : envoie l'audio brut avec son type d'origine (sans le paramètre codecs).
+                const b64 = await blobToBase64(blob);
+                part = { inlineData: { data: b64, mimeType: (blob.type || 'audio/webm').split(';')[0] } };
+            }
+            await voiceProcess([voiceBuildPrompt(), part]);
+        }
+        async function audioBlobToWavBase64(blob, rate){
+            const ab = await blob.arrayBuffer();
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AC();
+            const decoded = await ctx.decodeAudioData(ab);
+            try { ctx.close(); } catch(_) {}
+            const dur = Math.min(decoded.duration, 300);
+            const frames = Math.max(1, Math.ceil(dur * rate));
+            const off = new OfflineAudioContext(1, frames, rate);
+            const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start(0);
+            const rendered = await off.startRendering();
+            const pcm = rendered.getChannelData(0);
+            // Encodage WAV PCM 16 bits mono
+            const nSamples = pcm.length;
+            const buf = new ArrayBuffer(44 + nSamples * 2);
+            const dv = new DataView(buf);
+            const wr = (o, s) => { for(let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+            wr(0, 'RIFF'); dv.setUint32(4, 36 + nSamples * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+            dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+            dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+            wr(36, 'data'); dv.setUint32(40, nSamples * 2, true);
+            let o = 44;
+            for(let i = 0; i < nSamples; i++){ let s = Math.max(-1, Math.min(1, pcm[i])); dv.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true); o += 2; }
+            // base64 depuis les octets
+            let bin = ''; const bytes = new Uint8Array(buf); const chunk = 0x8000;
+            for(let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            return btoa(bin);
+        }
 
         window.toggleAiMode = function() {
             const online = document.getElementById('ai-mode-online')?.checked;

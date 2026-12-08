@@ -18,6 +18,11 @@ function createWindow() {
 
   win.loadFile(path.join(__dirname, '..', 'index.html'));
 
+  // Autorise le microphone (dictée vocale) et les autres médias : application locale de confiance.
+  try {
+    win.webContents.session.setPermissionRequestHandler((wc, permission, callback) => callback(true));
+  } catch (e) { /* selon la version d'Electron */ }
+
   // Les liens externes (clé API Gemini, etc.) s'ouvrent dans le navigateur par défaut.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('http')) { shell.openExternal(url); return { action: 'deny' }; }
