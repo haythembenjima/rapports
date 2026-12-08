@@ -2,6 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <!-- Politique de sécurité du contenu (CSP) — appliquée à la version web ; retirée de l'APK par prepare-www.mjs. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.emailjs.com https://nominatim.openstreetmap.org; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="robots" content="noindex">
     <meta name="theme-color" content="#4338ca">
@@ -9,8 +11,8 @@
     <link rel="icon" type="image/png" href="icons/enseignants-192.png">
     <link rel="apple-touch-icon" href="icons/enseignants-192.png">
     <title>Base des enseignants — Gestion</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/js/all.min.js"></script>
+    <script src="vendor/tailwindcss-play.js"></script>
+    <script src="vendor/fontawesome-6.0.0-all.min.js"></script>
     <!-- QR code du lien à partager (généré côté client, aucune donnée envoyée) -->
     <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
     <!-- Envoi d'e-mail côté client (EmailJS) — actif seulement si l'inspecteur l'a configuré -->
@@ -121,17 +123,39 @@
     <!-- Import CSV : créer des fiches en lot (roster de début d'année) -->
     <div id="import-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[60] flex items-center justify-center p-4 ui-sans">
         <div class="bg-white rounded-xl shadow-2xl max-w-lg w-full p-6">
-            <h3 class="font-bold text-lg mb-1"><i class="fas fa-file-import text-emerald-600"></i> Importer des enseignants (CSV)</h3>
-            <p class="text-sm text-gray-600 mb-3">Créez plusieurs fiches d'un coup à partir d'un fichier CSV (Excel → « Enregistrer sous » → CSV). Chaque fiche reçoit un code ; complétez-la ensuite ou laissez l'enseignant la compléter.</p>
-            <p class="text-xs text-gray-500 mb-2">Colonnes reconnues (1re ligne = en-têtes) : <b>Nom</b> (obligatoire), Établissement, Téléphone, E-mail, CRE, Grade, Matricule. Séparateur « ; » ou « , ».</p>
+            <h3 class="font-bold text-lg mb-1"><i class="fas fa-file-import text-emerald-600"></i> Importer des enseignants (Excel, CSV ou Word)</h3>
+            <p class="text-sm text-gray-600 mb-3">Créez plusieurs fiches d'un coup à partir d'un fichier <b>Excel (.xlsx)</b>, <b>CSV</b>, ou d'un <b>tableau Word (.docx)</b>. Chaque fiche reçoit un code ; complétez-la ensuite ou laissez l'enseignant la compléter.</p>
+            <p class="text-xs text-gray-500 mb-2">Colonnes reconnues (1re ligne = en-têtes) : <b>Nom</b> (obligatoire), Établissement, Téléphone, E-mail, CRE, Grade, Matricule, Date de naissance, Lieu, Matricule/CNRPS, Situation, Date de recrutement, Note, Inspecteur. Pour le CSV, séparateur « ; » ou « , ».</p>
             <div class="flex gap-2 items-center flex-wrap mb-3">
                 <button onclick="downloadImportTemplate()" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-download"></i> Modèle CSV</button>
-                <input id="import-file" type="file" accept=".csv,text/csv" class="text-sm">
+                <input id="import-file" type="file" accept=".csv,text/csv,.xlsx,.xls,.docx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="text-sm">
             </div>
             <p id="import-status" class="text-sm text-gray-600 mb-3"></p>
             <div class="flex justify-end gap-2">
                 <button onclick="closeImport()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100">Fermer</button>
                 <button id="import-go" onclick="runImport()" disabled class="px-4 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"><i class="fas fa-file-import"></i> Importer</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tournée GPS : itinéraire vers les lycées + visites du jour selon l'horaire -->
+    <div id="tournee-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-[60] flex items-start justify-center p-3 ui-sans overflow-y-auto">
+        <div class="bg-white rounded-xl shadow-2xl max-w-3xl w-full p-5 my-4">
+            <div class="flex items-center justify-between mb-1">
+                <h3 class="font-bold text-lg"><i class="fas fa-route text-teal-600"></i> Tournée GPS — visites du jour</h3>
+                <button onclick="closeTournee()" class="text-gray-400 hover:text-gray-700 text-xl px-2">&times;</button>
+            </div>
+            <p id="tournee-day" class="text-sm text-gray-600 mb-3"></p>
+            <div class="flex flex-wrap gap-2 items-center mb-2">
+                <button onclick="locateMe()" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-location-crosshairs"></i> Me localiser</button>
+                <button onclick="nearbyOnMaps()" title="Ouvrir Google Maps centré sur ma position avec les lycées proches" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-map-location-dot"></i> Lycées autour de moi (Maps)</button>
+                <button onclick="geocodeAllEtabs()" title="Localiser automatiquement tous les lycées par leur nom (approx., corrigeable)" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-magnifying-glass-location"></i> Localiser les lycées</button>
+                <label class="text-xs text-gray-600 flex items-center gap-1 ml-auto"><input type="checkbox" id="tournee-today-only" checked onchange="renderTournee()"> Visites d'aujourd'hui seulement</label>
+            </div>
+            <p id="tournee-status" class="text-xs text-gray-500 mb-2"></p>
+            <div id="tournee-list" class="divide-y border-t"></div>
+            <div class="flex justify-end mt-4">
+                <button onclick="closeTournee()" class="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-100">Fermer</button>
             </div>
         </div>
     </div>
@@ -268,14 +292,17 @@
     <!-- Barre supérieure -->
     <nav class="no-print ui-sans bg-indigo-700 text-white shadow-lg">
         <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-3">
+            <div id="brand" class="flex items-center gap-3 select-none" title="">
                 <i class="fas fa-address-card text-2xl"></i>
                 <div>
                     <div class="font-bold leading-tight">Base des enseignants — Gestion</div>
                     <div id="status-indicator" class="text-xs opacity-90"><i class="fas fa-circle-notch fa-spin"></i> Connexion…</div>
                 </div>
             </div>
-            <div class="flex items-center gap-2">
+            <!-- Contrôles réservés à l'inspecteur. MASQUÉS par défaut : seul un compte inspecteur
+                 connecté (e-mail) les voit. Les enseignants (visiteurs anonymes) ne voient que le
+                 formulaire. L'inspecteur se connecte via un double-clic sur le titre (à gauche). -->
+            <div id="inspector-nav" class="hidden items-center gap-2">
                 <a href="index.html" title="Revenir à l'application Rapport d'Inspection" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-sm"><i class="fas fa-file-lines"></i> Rapports d'inspection</a>
                 <button id="btn-myfiche" onclick="openAdmin()" class="hidden bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-sm"><i class="fas fa-list"></i> Liste des fiches</button>
                 <button onclick="openAccount()" class="bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-lg text-sm"><i class="fas fa-user"></i> <span id="btn-account-label">Compte</span></button>
@@ -606,6 +633,10 @@
             <button onclick="clearForm(true)" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-5 py-2.5 rounded-xl shadow-sm">
                 <i class="fas fa-eraser"></i> Vider le formulaire
             </button>
+            <button onclick="document.getElementById('doc-prefill-file').click()" title="Pré-remplir cette fiche à partir d'un document : Word, PDF, photo (OCR) ou Excel" class="bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 px-5 py-2.5 rounded-xl shadow-sm">
+                <i class="fas fa-file-arrow-up"></i> Remplir depuis un fichier
+            </button>
+            <input id="doc-prefill-file" type="file" accept=".xlsx,.xls,.csv,.docx,.pdf,image/*,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document" class="hidden">
         </div>
         <p class="no-print ui-sans text-center text-xs text-gray-400 mb-8">Base des enseignants — Gestion · les données sont synchronisées avec l'application « Rapport d'Inspection ».</p>
     </main>
@@ -693,9 +724,10 @@
             </div>
             <button onclick="openDedup()" title="Repérer et fusionner les fiches en double" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-clone"></i> Doublons</button>
             <button onclick="openArchives()" title="Archiver l'année scolaire et consulter les archives" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-box-archive"></i> Archives</button>
+            <button onclick="openTournee()" title="Itinéraire GPS vers les lycées et visites du jour selon l'horaire" class="bg-teal-600 hover:bg-teal-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-route"></i> Tournée GPS</button>
             <button onclick="exportCSV()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-csv"></i> Export CSV</button>
             <button onclick="openExportDocs()" title="Exporter les fiches affichées (PDF ou Word), une par page" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-export"></i> Fiches PDF/Word</button>
-            <button onclick="openImport()" title="Créer des fiches en lot depuis un fichier CSV" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-import"></i> Importer (CSV)</button>
+            <button onclick="openImport()" title="Créer des fiches en lot depuis un fichier Excel, CSV ou Word" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-file-import"></i> Importer (Excel/CSV)</button>
             <button onclick="exportBackup()" title="Télécharger toute votre base (fichier JSON à conserver)" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-download"></i> Sauvegarde</button>
             <button onclick="document.getElementById('restore-file').click()" title="Restaurer une sauvegarde JSON" class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 px-3 py-2 rounded-lg text-sm"><i class="fas fa-upload"></i> Restaurer</button>
             <input id="restore-file" type="file" accept=".json,application/json" class="hidden">
@@ -942,11 +974,11 @@
             const y = now.getFullYear();
             return now.getMonth() >= 8 ? `${y}/${y+1}` : `${y-1}/${y}`;   // l'année scolaire démarre en septembre
         }
-        function genCode(){
+        function genCode(n = 6){
             const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // sans 0/O/1/I (lisible au téléphone)
             let c = '';
-            const r = new Uint32Array(6); crypto.getRandomValues(r);
-            for(let i = 0; i < 6; i++) c += A[r[i] % A.length];
+            const r = new Uint32Array(n); crypto.getRandomValues(r);
+            for(let i = 0; i < n; i++) c += A[r[i] % A.length];
             return c;
         }
         function notify(msg, type = 'info', ms = 3500){
@@ -1352,6 +1384,10 @@
             $('account-signed-in').classList.toggle('hidden', !u);
             $('account-signed-out').classList.toggle('hidden', !!u);
             if(u) $('account-email').innerText = u.email || '';
+            // Accès inspecteur (Rapports, Compte, Espace inspecteur) visible uniquement pour un
+            // compte inspecteur connecté ; masqué pour les enseignants (visiteurs anonymes).
+            const nav = $('inspector-nav');
+            if(nav){ nav.classList.toggle('hidden', !u); nav.classList.toggle('flex', !!u); }
         }
         window.openAccount = function(hint){
             $('account-hint').classList.toggle('hidden', typeof hint !== 'string');
@@ -1421,9 +1457,11 @@
             if(myCode || !emailUser()) return;
             const ref = inspProfileDoc(currentUser.uid);
             const s = await getDoc(ref);
-            if(s.exists() && s.data().code){ myCode = s.data().code; myEmailCfg = s.data().emailjs || null; }
+            if(s.exists() && s.data().code){ myCode = s.data().code; myEmailCfg = s.data().emailjs || null; myEtabGeo = s.data().etabGeo || {}; }
             else {
-                myCode = genCode();
+                // Code inspecteur long (12 car.) : il circule dans les liens/QR partagés et
+                // route les fiches ; difficile à deviner. (Les codes existants restent valides.)
+                myCode = genCode(12);
                 await setDoc(ref, { code: myCode, email: currentUser.email || '', ownerUid: currentUser.uid, createdAt: serverTimestamp() });
             }
         }
@@ -1539,28 +1577,244 @@
         function mapHeader(h){
             const f = fold(h);
             if(/^nom/.test(f) || f.includes('prenom')) return 'nom';
-            if(f.includes('etablissement')) return 'etablissement';
-            if(f.includes('tel')) return 'telephone';
-            if(f.includes('mail')) return 'email';
+            if(f.includes('lieu')) return 'lieuNaissance';
+            if(f.includes('naissance')) return 'dateNaissance';
+            if((f.includes('etablissement') || f.includes('etab') || f.includes('lycee') || f.includes('college')) && (f.includes('2') || f.includes('deux') || f.includes('second'))) return 'etablissement2';
+            if(f.includes('etablissement') || f.includes('etab')) return 'etablissement';
+            if(f.includes('tel') || f.includes('gsm') || f.includes('mobile') || f.includes('portable')) return 'telephone';
+            if(f.includes('mail') || f.includes('courriel')) return 'email';
             if(f === 'cre' || f.includes('commissariat') || f.includes('region')) return 'cre';
             if(f.includes('grade')) return 'grade';
             if(f.includes('matricule') || f.includes('cnrps')) return 'matricule';
+            if(f.includes('etat') && f.includes('civil')) return 'etatCivil';
+            if(f.includes('conjoint')) return 'conjointNom';
+            if(f.includes('recrut')) return 'dateRecrutement';
+            if(f.includes('situation')) return 'situationAdmin';
+            if(f.includes('date') && f.includes('note')) return 'dateNote';
+            if(f.includes('note')) return 'derniereNote';
+            if(f.includes('inspecteur')) return 'inspecteur';
+            if(f.includes('heure') || f.replace(/\s/g,'') === 'nbh') return 'heures1';
             return null;
         }
-        function handleImportFile(file){
-            file.text().then(txt => {
-                const rows = parseCSV(txt);
-                if(rows.length < 2){ $('import-status').innerText = "Fichier vide ou sans ligne de données."; $('import-go').disabled = true; return; }
-                const headers = rows[0].map(mapHeader);
-                if(headers.indexOf('nom') < 0){ $('import-status').innerText = "Colonne « Nom » introuvable dans la 1re ligne."; $('import-go').disabled = true; return; }
-                importRows = [];
-                for(let i = 1; i < rows.length; i++){
-                    const obj = {}; headers.forEach((k, idx) => { if(k) obj[k] = (rows[i][idx] || '').trim(); });
-                    if(obj.nom) importRows.push(obj);
+        // ====================================================================
+        //  MOTEUR D'IMPORT DE DOCUMENTS (Excel .xlsx / Word .docx / PDF / image)
+        //  Deux usages : (1) pré-remplir la fiche ouverte depuis le document d'UN
+        //  enseignant ; (2) créer des fiches en lot depuis un tableau (Excel/CSV/Word).
+        //  Les bibliothèques sont chargées à la demande : d'abord en local (./vendor/
+        //  et ./ocr/, embarqués dans l'app Windows/Android → 100% hors-ligne), puis CDN.
+        // ====================================================================
+        function loadScriptOnce(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = () => res(); s.onerror = () => rej(new Error('Chargement impossible : ' + src)); document.head.appendChild(s); }); }
+        async function ensureXLSX(){ if(window.XLSX) return window.XLSX; try { await loadScriptOnce('./vendor/xlsx.full.min.js'); } catch(_) {} if(!window.XLSX){ await loadScriptOnce('https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'); } if(!window.XLSX) throw new Error('Lecteur Excel indisponible'); return window.XLSX; }
+        async function ensureFflate(){ if(window.fflate) return window.fflate; try { await loadScriptOnce('./vendor/fflate.min.js'); } catch(_) {} if(!window.fflate){ await loadScriptOnce('https://cdn.jsdelivr.net/npm/fflate@0.8.2/umd/index.js'); } if(!window.fflate) throw new Error('Lecteur Word indisponible'); return window.fflate; }
+        async function ensurePdfJs(){
+            if(window.pdfjsLib) return window.pdfjsLib;
+            for(const base of ['./vendor/', './ocr/']){
+                try { await loadScriptOnce(base + 'pdf.min.js'); if(window.pdfjsLib){ window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js'; return window.pdfjsLib; } } catch(_) {}
+            }
+            await loadScriptOnce('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
+            if(!window.pdfjsLib) throw new Error('Lecteur PDF indisponible');
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            return window.pdfjsLib;
+        }
+        let _ocrBase = null;
+        async function ensureTesseract(){ if(window.Tesseract) return window.Tesseract; try { await loadScriptOnce('./ocr/tesseract.min.js'); if(window.Tesseract) _ocrBase = new URL('./ocr/', location.href).href; } catch(_) {} if(!window.Tesseract){ await loadScriptOnce('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'); } if(!window.Tesseract) throw new Error('OCR indisponible'); return window.Tesseract; }
+        async function makeOcrWorker(){
+            const T = await ensureTesseract();
+            const opts = { cacheMethod: 'none' };
+            if(_ocrBase){ opts.workerPath = _ocrBase + 'worker.min.js'; opts.corePath = _ocrBase; opts.langPath = _ocrBase; opts.gzip = false; opts.workerBlobURL = false; } else { opts.gzip = true; }
+            const w = await T.createWorker('fra', 1, opts);
+            try { await w.setParameters({ tessedit_pageseg_mode: '6', preserve_interword_spaces: '1' }); } catch(_) {}
+            return w;
+        }
+        function fileToImg(file){ return new Promise((res, rej) => { const url = URL.createObjectURL(file); const img = new Image(); img.onload = () => { URL.revokeObjectURL(url); res(img); }; img.onerror = e => { URL.revokeObjectURL(url); rej(new Error('Image illisible')); }; img.src = url; }); }
+        function scaleToCanvas(img, max = 2200){ const w = img.naturalWidth || img.width, h = img.naturalHeight || img.height; const s = Math.min(1, max / Math.max(w, h || 1)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * s)); c.height = Math.max(1, Math.round(h * s)); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c; }
+
+        // ---- Lecteurs : renvoient soit un tableau (AOA), soit du texte brut ----
+        async function readSpreadsheetAOA(file){ const XLSX = await ensureXLSX(); const wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); const ws = wb.Sheets[wb.SheetNames[0]]; return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' }); }
+        async function readDocx(file){
+            const fflate = await ensureFflate();
+            const buf = new Uint8Array(await file.arrayBuffer());
+            const zip = fflate.unzipSync(buf, { filter: f => f.name === 'word/document.xml' });
+            const xml = fflate.strFromU8(zip['word/document.xml'] || new Uint8Array());
+            const doc = new DOMParser().parseFromString(xml, 'application/xml');
+            const tEl = el => Array.from(el.getElementsByTagName('w:t')).map(t => t.textContent).join('');
+            const text = Array.from(doc.getElementsByTagName('w:p')).map(tEl).filter(s => s.trim()).join('\n');
+            const tables = Array.from(doc.getElementsByTagName('w:tbl')).map(tbl =>
+                Array.from(tbl.getElementsByTagName('w:tr')).map(tr =>
+                    Array.from(tr.getElementsByTagName('w:tc')).map(tc => tEl(tc).trim())));
+            return { text, tables };
+        }
+        async function readPdf(file){
+            const pdfjsLib = await ensurePdfJs();
+            const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+            const maxP = Math.min(pdf.numPages, 8);
+            let text = '';
+            for(let p = 1; p <= maxP; p++){
+                const pg = await pdf.getPage(p); const tc = await pg.getTextContent();
+                // pdf.js ne met pas de sauts de ligne : on reconstruit les lignes par position verticale (y).
+                let cur = '', lastY = null;
+                for(const it of tc.items){
+                    const y = (it.transform && typeof it.transform[5] === 'number') ? it.transform[5] : lastY;
+                    if(lastY !== null && y !== null && Math.abs(y - lastY) > 2 && cur.trim()){ text += cur + '\n'; cur = ''; }
+                    cur += (it.str || '');
+                    if(it.hasEOL){ text += cur + '\n'; cur = ''; lastY = null; } else lastY = y;
                 }
-                $('import-status').innerText = `${importRows.length} enseignant(s) détecté(s). Cliquez sur « Importer ».`;
-                $('import-go').disabled = importRows.length === 0;
-            }).catch(() => { $('import-status').innerText = "Fichier illisible."; });
+                if(cur.trim()) text += cur + '\n';
+            }
+            if(text.replace(/\s/g, '').length >= 25) return text;          // PDF texte
+            const worker = await makeOcrWorker();                           // PDF scanné → OCR
+            try {
+                let out = '';
+                for(let p = 1; p <= Math.min(maxP, 4); p++){ const pg = await pdf.getPage(p); const vp = pg.getViewport({ scale: 2 }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; const { data } = await worker.recognize(c); out += (data.text || '') + '\n'; }
+                return out;
+            } finally { try { await worker.terminate(); } catch(_) {} }
+        }
+        async function readImage(file){ const worker = await makeOcrWorker(); try { const { data } = await worker.recognize(scaleToCanvas(await fileToImg(file))); return data.text || ''; } finally { try { await worker.terminate(); } catch(_) {} } }
+
+        // ---- Normalisation vers les champs de la fiche ----
+        const OPT_ETAT = ['Célibataire', 'Marié(e)', 'Divorcé(e)', 'Veuf(ve)'];
+        const OPT_GRADE = ['PES', 'PP', 'PPHC', 'PPE', 'PPE CE', 'A2', 'Autre'];
+        const OPT_SIT = ['Titulaire', 'Contractuel(le)', 'Autre'];
+        const OPT_ETAB = ['Lycée', 'Collège technique'];
+        function matchOption(val, opts){
+            const sq = s => fold(s).replace(/[^a-z0-9]/g, '');   // « Contractuel(le) » -> « contractuelle »
+            const f = sq(val); if(!f) return '';
+            const sorted = opts.slice().sort((a, b) => sq(b).length - sq(a).length);   // option la plus longue d'abord
+            for(const o of sorted){ if(sq(o) === f) return o; }                                   // 1) égalité exacte (PPHC ≠ PP)
+            for(const o of sorted){ const so = sq(o); if(so && (f.startsWith(so) || f.includes(so))) return o; }  // 2) la valeur contient l'option
+            if(f.length >= 4) for(const o of sorted){ const so = sq(o); if(so.startsWith(f)) return o; }          // 3) valeur = abréviation (« Marié » → « Marié(e) »)
+            return '';
+        }
+        function normDate(v){ v = String(v || '').trim(); if(!v) return ''; const p = s => ('0' + s).slice(-2); let m = v.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/); if(m) return `${p(m[3])}/${p(m[2])}/${m[1]}`; m = v.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/); if(m) return `${p(m[1])}/${p(m[2])}/${m[3]}`; return v; }
+        function normalizeFicheFields(o){
+            const d = { ...o };
+            if(d.dateNaissance) d.dateNaissance = normDate(d.dateNaissance);
+            if(d.dateRecrutement) d.dateRecrutement = normDate(d.dateRecrutement);
+            if(d.dateNote) d.dateNote = normDate(d.dateNote);
+            if(d.etatCivil) d.etatCivil = matchOption(d.etatCivil, OPT_ETAT) || d.etatCivil;
+            if(d.grade) d.grade = matchOption(d.grade, OPT_GRADE) || 'Autre';
+            if(d.situationAdmin) d.situationAdmin = matchOption(d.situationAdmin, OPT_SIT) || 'Autre';
+            if(d.etabType) d.etabType = matchOption(d.etabType, OPT_ETAB) || d.etabType;
+            if(d.derniereNote != null && d.derniereNote !== ''){ const mm = String(d.derniereNote).match(/(\d+[.,]?\d*)/); d.derniereNote = mm ? mm[1].replace(',', '.') : ''; }
+            if(d.telephone) d.telephone = String(d.telephone).replace(/[^\d+ ]/g, '').trim();
+            return d;
+        }
+        function aoaToObjects(rows){
+            if(!rows || rows.length < 2) return { objects: [], hasNom: false };
+            const headers = rows[0].map(mapHeader);
+            const hasNom = headers.indexOf('nom') >= 0;
+            const out = [];
+            if(hasNom) for(let i = 1; i < rows.length; i++){
+                const obj = {}; headers.forEach((k, idx) => { if(k){ const c = rows[i][idx]; const v = (c == null ? '' : String(c)).trim(); if(v) obj[k] = v; } });
+                if(obj.nom) out.push(normalizeFicheFields(obj));
+            }
+            return { objects: out, hasNom };
+        }
+        // Analyse d'un texte libre (fiche Word en prose, PDF, OCR de photo) : « Label : valeur ».
+        function parseFicheText(text){
+            const d = {};
+            const rules = [
+                ['nom', /nom(?:\s*(?:et|&|\/)\s*prenom)?$|^prenom/],
+                ['dateNaissance', /date\s*de?\s*naissance|^ne?\(?e?\)?\s*le/],
+                ['lieuNaissance', /lieu\s*de?\s*naissance|^lieu/],
+                ['email', /e-?mail|courriel/],
+                ['telephone', /tel|gsm|mobile|portable/],
+                ['etatCivil', /etat\s*civil/],
+                ['conjointNom', /conjoint/],
+                ['etablissement', /etablissement|^lycee|^college/],
+                ['cre', /commissariat|c\.?r\.?e|^region/],
+                ['grade', /grade/],
+                ['matricule', /matricule|cnrps/],
+                ['situationAdmin', /situation/],
+                ['dateRecrutement', /recrut/],
+                ['dateNote', /date\s*(?:de\s*)?(?:la\s*)?note/],
+                ['derniereNote', /note/],
+                ['inspecteur', /inspecteur/]
+            ];
+            for(const raw of String(text || '').split(/\r?\n/)){
+                const idx = raw.indexOf(':'); if(idx < 0) continue;
+                const label = fold(raw.slice(0, idx)).trim(); const value = raw.slice(idx + 1).trim();
+                if(!value || !label) continue;
+                for(const [key, re] of rules){ if(d[key] == null && re.test(label)){ d[key] = value; break; } }
+            }
+            return normalizeFicheFields(d);
+        }
+        // Pré-remplit les champs de la fiche ouverte (sans toucher à l'emploi du temps / classes).
+        function prefillForm(d){
+            let n = 0;
+            const flash = el => { if(!el) return; const prev = el.style.backgroundColor; el.style.backgroundColor = '#fef9c3'; setTimeout(() => { el.style.backgroundColor = prev; }, 4000); };
+            const setTxt = (id, val) => { if(val == null || val === '') return; const el = $(id); if(!el) return; el.value = val; flash(el); n++; };
+            const setSel = (id, val, opts, fb) => { if(!val) return; const el = $(id); if(!el) return; const m = matchOption(val, opts) || fb || ''; if(m){ el.value = m; flash(el); n++; } };
+            setTxt('f-nom', d.nom);
+            setTxt('f-date-naissance', normDate(d.dateNaissance));
+            setTxt('f-lieu-naissance', d.lieuNaissance);
+            setTxt('f-tel', d.telephone);
+            setTxt('f-email', d.email);
+            setSel('f-etat-civil', d.etatCivil, OPT_ETAT);
+            setTxt('f-conjoint-nom', d.conjointNom);
+            setTxt('f-conjoint-prof', d.conjointProfession);
+            setSel('f-etab-type', d.etabType, OPT_ETAB);
+            setTxt('f-etab', d.etablissement);
+            setTxt('f-heures1', d.heures1);
+            setTxt('f-etab2', d.etablissement2);
+            setTxt('f-heures2', d.heures2);
+            setTxt('f-cre', d.cre);
+            setSel('f-grade', d.grade, OPT_GRADE, 'Autre');
+            setTxt('f-matricule', d.matricule);
+            setSel('f-situation', d.situationAdmin, OPT_SIT, 'Autre');
+            setTxt('f-date-recrutement', normDate(d.dateRecrutement));
+            setTxt('f-note', d.derniereNote);
+            setTxt('f-inspecteur', d.inspecteur);
+            setTxt('f-date-note', normDate(d.dateNote));
+            try { computeHeures(); } catch(_) {}
+            try { refreshEtabColors(); } catch(_) {}
+            try { scheduleDraft(); } catch(_) {}
+            return n;
+        }
+        // Entrée « Remplir depuis un fichier » (fiche ouverte, 1 enseignant).
+        window.importDocToForm = async function(file){
+            if(!file) return;
+            const name = (file.name || '').toLowerCase(), type = file.type || '';
+            const prog = m => notify(m, 'info', 25000);
+            try {
+                let partial = null, many = 0;
+                if(/\.(xlsx|xls)$/.test(name)){ prog('Lecture du fichier Excel…'); const { objects } = aoaToObjects(await readSpreadsheetAOA(file)); if(!objects.length) throw new Error("aucun enseignant (colonne « Nom ») trouvé"); partial = objects[0]; many = objects.length; }
+                else if(/\.docx$/.test(name)){ prog('Lecture du document Word…'); const { tables, text } = await readDocx(file); let objs = []; for(const t of tables){ const r = aoaToObjects(t); if(r.hasNom) objs = objs.concat(r.objects); } if(objs.length){ partial = objs[0]; many = objs.length; } else partial = parseFicheText(text); }
+                else if(/\.csv$/.test(name) || type.includes('csv')){ prog('Lecture du CSV…'); const { objects } = aoaToObjects(parseCSV(await file.text())); if(!objects.length) throw new Error("aucun enseignant (colonne « Nom ») trouvé"); partial = objects[0]; many = objects.length; }
+                else if(/\.pdf$/.test(name) || type === 'application/pdf'){ prog('Lecture du PDF… (un PDF scanné est lu par OCR et peut prendre un moment)'); partial = parseFicheText(await readPdf(file)); }
+                else if(type.startsWith('image/') || /\.(png|jpe?g|webp|bmp|gif|heic)$/.test(name)){ prog("Lecture de la photo (OCR sur l'appareil)… cela peut prendre un moment."); partial = parseFicheText(await readImage(file)); }
+                else throw new Error('format non pris en charge (utilisez Word, PDF, photo ou Excel)');
+
+                if(!partial || !Object.keys(partial).length){ notify("Aucune information exploitable détectée. Vous pouvez compléter la fiche manuellement.", "warn", 7000); return; }
+                const n = prefillForm(partial);
+                if(n === 0){ notify("Fichier lu, mais aucun champ reconnu automatiquement.", "warn", 6000); return; }
+                let msg = `${n} champ(s) pré-rempli(s) en jaune. Vérifiez, corrigez si besoin, puis enregistrez.`;
+                if(many > 1) msg += ` Ce fichier contient ${many} enseignants : pour tous les créer d'un coup, l'inspecteur peut utiliser « Importer (Excel/CSV) ».`;
+                notify(msg, "success", 9000);
+            } catch(e){
+                const m = (e && e.message) || String(e);
+                if(/indisponible|Chargement impossible/i.test(m)) notify("La lecture des photos et PDF scannés fonctionne dans l'application Windows/Android. Sur le web, utilisez Excel, Word (.docx) ou CSV.", "error", 9000);
+                else notify("Impossible de lire ce fichier : " + m + ".", "error", 8000);
+            }
+        };
+        // Routeur de l'import EN LOT (modal inspecteur) : Excel / CSV / tableau Word.
+        function handleImportFile(file){
+            const name = (file.name || '').toLowerCase();
+            const setErr = m => { $('import-status').innerText = m; $('import-go').disabled = true; };
+            $('import-status').innerText = 'Lecture du fichier…'; $('import-go').disabled = true;
+            (async () => {
+                try {
+                    let res = { objects: [], hasNom: false };
+                    if(/\.(xlsx|xls)$/.test(name)) res = aoaToObjects(await readSpreadsheetAOA(file));
+                    else if(/\.docx$/.test(name)){ const { tables } = await readDocx(file); let objs = [], hasNom = false; for(const t of tables){ const r = aoaToObjects(t); if(r.hasNom){ hasNom = true; objs = objs.concat(r.objects); } } res = { objects: objs, hasNom }; }
+                    else res = aoaToObjects(parseCSV(await file.text()));
+                    if(!res.hasNom){ setErr("Colonne « Nom » introuvable. La 1re ligne doit contenir les en-têtes (dont « Nom »)."); return; }
+                    importRows = res.objects;
+                    if(!importRows.length){ setErr("Aucune ligne de données exploitable."); return; }
+                    $('import-status').innerText = `${importRows.length} enseignant(s) détecté(s). Cliquez sur « Importer ».`;
+                    $('import-go').disabled = false;
+                } catch(e){ setErr("Fichier illisible : " + ((e && e.message) || e) + "."); }
+            })();
         }
         window.runImport = async function(){
             if(!importRows.length || !db || !myCode) return;
@@ -1972,7 +2226,7 @@
             const list = Object.values(groups).sort((a, b) => fold(a.name).localeCompare(fold(b.name)));
             $('etabs-body').innerHTML = list.length ? list.map(g => `
                 <tr class="border-t hover:bg-indigo-50/40">
-                    <td class="p-2.5"><button class="text-indigo-700 font-semibold hover:underline" onclick="filterByEtab('${escapeHtml(g.name).replace(/'/g, "\\'")}')">${escapeHtml(g.name)}</button></td>
+                    <td class="p-2.5"><button class="text-indigo-700 font-semibold hover:underline" onclick="filterByEtab('${escapeHtml(g.name).replace(/'/g, "\\'")}')">${escapeHtml(g.name)}</button>${g.name && !g.name.startsWith('—') ? ` <button title="Itinéraire GPS vers ce lycée" onclick="routeToEtab('${escapeHtml(g.name).replace(/'/g, "\\'")}')" class="ml-1 text-teal-600 hover:text-teal-800"><i class="fas fa-route"></i></button>` : ''}</td>
                     <td class="p-2.5 text-center">${g.n}</td>
                     <td class="p-2.5 text-center">${g.eleves}</td>
                     <td class="p-2.5 text-center">${g.heures ? (Number.isInteger(g.heures) ? g.heures : g.heures.toFixed(1)) : '—'}</td>
@@ -1983,6 +2237,117 @@
         window.filterByEtab = function(name){
             $('adm-search').value = name;
             setViewMode('liste');
+        };
+
+        // ====================================================================
+        //  TOURNÉE GPS : itinéraire vers les lycées (Maps) + visites du jour
+        //  selon l'horaire + tri par proximité quand le GPS est disponible.
+        //  Les coordonnées par lycée sont stockées dans le profil inspecteur
+        //  (enseignants_config/insp_<uid>) — aucune modification des règles.
+        // ====================================================================
+        let myEtabGeo = {};     // { cléNom: {lat,lng,label,src,ts} }
+        let myPos = null;       // position actuelle { lat, lng }
+        const gpsNative = () => !!(window.__cap && window.__cap.isNative);
+        const geoKey = name => fold(name).replace(/\s+/g, ' ').trim();
+        function openExternal(url){ try { if(gpsNative()) window.open(url, '_system'); else window.open(url, '_blank', 'noopener'); } catch(_) { location.href = url; } }
+        function etabCre(name){ const r = myRows().find(x => (x.etablissement || '').trim() === name); return r && r.cre ? ', ' + r.cre : ''; }
+        function mapsDir(name){ return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(name + etabCre(name) + ', Tunisie'); }
+        window.routeToEtab = function(name){ if(name) openExternal(mapsDir(name)); };
+        function haversineKm(a, b){ const R = 6371, toR = d => d * Math.PI / 180; const dLat = toR(b.lat - a.lat), dLng = toR(b.lng - a.lng); const s = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLng / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(s)); }
+
+        async function getPosition(){
+            if(gpsNative() && window.__cap.Geolocation){
+                try { await window.__cap.Geolocation.requestPermissions(); } catch(_) {}
+                const p = await window.__cap.Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 15000 });
+                return { lat: p.coords.latitude, lng: p.coords.longitude };
+            }
+            if(!navigator.geolocation) throw new Error('géolocalisation non disponible sur cet appareil');
+            return await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(
+                p => res({ lat: p.coords.latitude, lng: p.coords.longitude }),
+                e => rej(new Error(e && e.code === 1 ? 'permission refusée' : (e && e.code === 3 ? 'délai dépassé' : 'position indisponible'))),
+                { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }));
+        }
+        window.locateMe = async function(){
+            $('tournee-status').innerText = 'Localisation en cours…';
+            try { myPos = await getPosition(); $('tournee-status').innerText = `Position obtenue (${myPos.lat.toFixed(4)}, ${myPos.lng.toFixed(4)}). Lycées triés du plus proche au plus loin.`; renderTournee(); }
+            catch(e){ myPos = null; $('tournee-status').innerText = 'Localisation impossible : ' + e.message + '. Essayez « Lycées autour de moi (Maps) ».'; }
+        };
+        window.nearbyOnMaps = function(){
+            const q = encodeURIComponent('lycée');
+            openExternal(myPos ? `https://www.google.com/maps/search/${q}/@${myPos.lat},${myPos.lng},14z` : `https://www.google.com/maps/search/${q}`);
+        };
+        async function saveEtabGeo(){ if(emailUser() && currentUser){ try { await updateDoc(inspProfileDoc(currentUser.uid), { etabGeo: myEtabGeo }); } catch(_) {} } }
+        async function geocodeName(name){
+            const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=tn&q=' + encodeURIComponent(name + etabCre(name) + ', Tunisie');
+            const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            const j = await resp.json();
+            return (Array.isArray(j) && j.length) ? { lat: parseFloat(j[0].lat), lng: parseFloat(j[0].lon), label: j[0].display_name } : null;
+        }
+        window.geocodeAllEtabs = async function(){
+            const names = [...new Set(myRows().map(r => (r.etablissement || '').trim()).filter(n => n && !n.startsWith('—')))];
+            const todo = names.filter(n => !myEtabGeo[geoKey(n)]);
+            if(!todo.length){ $('tournee-status').innerText = 'Tous les lycées connus sont déjà localisés.'; return; }
+            let ok = 0;
+            for(let i = 0; i < todo.length; i++){
+                $('tournee-status').innerText = `Localisation ${i + 1}/${todo.length} : ${todo[i]}…`;
+                try { const g = await geocodeName(todo[i]); if(g){ myEtabGeo[geoKey(todo[i])] = { ...g, src: 'auto', ts: Date.now() }; ok++; } } catch(_) {}
+                await new Promise(r => setTimeout(r, 1100));   // limite Nominatim : 1 requête/seconde
+            }
+            await saveEtabGeo();
+            $('tournee-status').innerText = `${ok}/${todo.length} lycée(s) localisé(s) automatiquement. ${ok < todo.length ? 'Pour les autres : bouton « ici » sur place.' : ''}`;
+            renderTournee();
+        };
+        window.setEtabHere = async function(name){
+            try { const p = await getPosition(); myEtabGeo[geoKey(name)] = { lat: p.lat, lng: p.lng, label: 'relevé sur place', src: 'manual', ts: Date.now() }; await saveEtabGeo(); notify(`Position de « ${name} » enregistrée.`, 'success'); renderTournee(); }
+            catch(e){ notify('Localisation impossible : ' + e.message, 'error', 6000); }
+        };
+        // Horaire : jour et créneau courants (clés DAYS/SLOTS).
+        function todayKey(){ return ({ 1: 'lun', 2: 'mar', 3: 'mer', 4: 'jeu', 5: 'ven', 6: 'sam' })[new Date().getDay()] || null; }
+        function nowSlot(){ const h = new Date().getHours(); for(const [k] of SLOTS){ const [a, b] = k.split('-').map(Number); if(h >= a && h < b) return k; } return null; }
+        function slotsToday(r, dk){ return dk ? SLOTS.filter(([sk]) => (r.emploi || {})[`${dk}_${sk}`]).map(([sk, sl]) => sl) : []; }
+
+        window.openTournee = function(){
+            const dk = todayKey(), ns = nowSlot();
+            const dayLabel = (DAYS.find(([k]) => k === dk) || [])[1] || "Aujourd'hui (hors jours d'école)";
+            const slotLabel = (SLOTS.find(([k]) => k === ns) || [])[1];
+            $('tournee-day').innerHTML = `<b>${escapeHtml(dayLabel)}</b>${slotLabel ? ` — créneau en cours : <b>${escapeHtml(slotLabel)}</b>` : ' — hors créneau de cours'}`;
+            $('tournee-status').innerText = '';
+            renderTournee();
+            $('tournee-modal').classList.remove('hidden');
+        };
+        window.closeTournee = function(){ $('tournee-modal').classList.add('hidden'); };
+        window.renderTournee = function(){
+            const dk = todayKey(), ns = nowSlot();
+            const todayOnly = $('tournee-today-only').checked;
+            const groups = {};
+            for(const r of myRows()){
+                const name = (r.etablissement || '').trim(); if(!name || name.startsWith('—')) continue;
+                const st = slotsToday(r, dk);
+                if(todayOnly && !st.length) continue;
+                (groups[name] || (groups[name] = { name, teachers: [] })).teachers.push({ nom: r.nom, slots: st, now: ns ? !!(r.emploi || {})[`${dk}_${ns}`] : false });
+            }
+            let list = Object.values(groups);
+            for(const g of list){ g.geo = myEtabGeo[geoKey(g.name)] || null; g.dist = (myPos && g.geo) ? haversineKm(myPos, g.geo) : null; }
+            list.sort((a, b) => (a.dist != null && b.dist != null) ? a.dist - b.dist : (a.dist != null ? -1 : (b.dist != null ? 1 : fold(a.name).localeCompare(fold(b.name)))));
+            if(!list.length){ $('tournee-list').innerHTML = `<p class="p-5 text-center text-gray-400">${todayOnly ? "Aucune visite programmée aujourd'hui selon les emplois du temps." : 'Aucun lycée renseigné.'}</p>`; return; }
+            $('tournee-list').innerHTML = list.map(g => {
+                const esc = escapeHtml(g.name).replace(/'/g, "\\'");
+                const dist = g.dist != null ? `<span class="text-teal-700 font-semibold text-sm">${g.dist.toFixed(1)} km</span>` : (g.geo ? '' : '<span class="text-gray-400 text-xs">position ?</span>');
+                const teachers = g.teachers.sort((a, b) => (b.now ? 1 : 0) - (a.now ? 1 : 0)).map(t =>
+                    `<li class="${t.now ? 'font-semibold text-teal-800' : ''}">${escapeHtml(t.nom)}${t.slots.length ? ` <span class="text-gray-500 text-xs">— ${escapeHtml(t.slots.join(', '))}</span>` : ''}${t.now ? ' <span class="text-[10px] bg-teal-100 text-teal-800 px-1 rounded">maintenant</span>' : ''}</li>`).join('');
+                const geoBtn = g.geo
+                    ? `<button onclick="setEtabHere('${esc}')" title="Mettre à jour avec ma position actuelle" class="text-gray-400 hover:text-teal-700 text-xs"><i class="fas fa-location-dot"></i></button>`
+                    : `<button onclick="setEtabHere('${esc}')" title="Je suis sur place : enregistrer la position de ce lycée" class="text-amber-600 hover:text-amber-800 text-xs"><i class="fas fa-location-dot"></i> ici</button>`;
+                return `<div class="py-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <div class="font-semibold text-indigo-900">${escapeHtml(g.name)} <span class="text-gray-400 text-xs font-normal">(${g.teachers.length})</span></div>
+                        <div class="flex items-center gap-3">${dist} ${geoBtn}
+                            <button onclick="routeToEtab('${esc}')" class="bg-teal-600 hover:bg-teal-700 text-white px-2.5 py-1 rounded text-xs"><i class="fas fa-route"></i> Itinéraire</button>
+                        </div>
+                    </div>
+                    <ul class="list-disc ml-5 mt-1 text-sm text-gray-700">${teachers}</ul>
+                </div>`;
+            }).join('');
         };
         // ---------- DÉDUPLICATION (fusion des fiches en double) ----------
         function ficheScore(r){
@@ -2508,6 +2873,7 @@
             if(f) restoreBackup(f);
         });
         $('import-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if(f) handleImportFile(f); });
+        $('doc-prefill-file').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if(f) window.importDocToForm(f); e.target.value = ''; });
         // Site installable (PWA) : le service worker ne gère QUE les fichiers du site enseignants.
         // Inutile (et indésirable) dans l'app installée Electron/Capacitor : on ne l'enregistre pas.
         if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isPackagedApp()){
@@ -2521,6 +2887,10 @@
         // Code inspecteur transmis par le lien partagé (…?i=CODE) : mémorisé pour les visites suivantes.
         const urlInsp = (new URLSearchParams(location.search).get('i') || '').trim().toUpperCase();
         if(urlInsp) localStorage.setItem(INSP_KEY, urlInsp);
+        // Accès inspecteur : l'accès est masqué pour les enseignants. L'inspecteur ouvre sa fenêtre
+        // de connexion par un double-clic sur le titre (puis Firebase le garde connecté sur son appareil).
+        const brandEl = $('brand');
+        if(brandEl) brandEl.addEventListener('dblclick', () => { if(!emailUser()) window.openAccount("Connectez-vous avec votre compte inspecteur."); });
         if(!$('f-insp').value) $('f-insp').value = localStorage.getItem(INSP_KEY) || '';
         let connected = false;
         // Repli hors-ligne si la connexion n'aboutit pas rapidement (réseau lent, CDN bloqué…)

@@ -4,10 +4,12 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import { Geolocation } from '@capacitor/geolocation';
 
 window.__cap = {
   isNative: Capacitor.isNativePlatform(),
   Filesystem,
   Directory,
   Share,
+  Geolocation,   // géolocalisation native (demande la permission à l'exécution sur Android)
 };

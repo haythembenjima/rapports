@@ -3,7 +3,7 @@
    (page, manifeste, icônes). Toute autre requête — l'application principale
    index.html, Firebase, les CDN — passe directement au réseau, sans
    interception ni mise en cache. */
-const CACHE = 'enseignants-v1';
+const CACHE = 'enseignants-v2';
 const ASSETS = [
     'enseignants.html',
     'enseignants.webmanifest',

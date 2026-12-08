@@ -1,7 +1,7 @@
 {
   "name": "rapport-inspection",
   "productName": "Rapport Inspection",
-  "version": "1.27.0",
+  "version": "1.30.0",
   "description": "Application de rédaction des rapports d'évaluation d'inspection pédagogique (discipline Gestion).",
   "author": "haythembenjima",
   "license": "MIT",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/geolocation": "^6.1.1",
     "@capacitor/share": "^6.0.2"
   },
   "devDependencies": {
@@ -33,6 +34,7 @@
       "enseignants.webmanifest",
       "enseignants-sw.js",
       "icons/**/*",
+      "vendor/**/*",
       "electron/**/*",
       "ocr/**/*"
     ],

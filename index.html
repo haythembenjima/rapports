@@ -2,14 +2,20 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
+    <!-- Politique de sécurité du contenu (CSP) — appliquée à la version web ; retirée de l'APK par prepare-www.mjs. -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.github.com https://*.githubusercontent.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1d4ed8">
+    <link rel="manifest" href="index.webmanifest">
+    <link rel="icon" type="image/png" href="icons/enseignants-192.png">
+    <link rel="apple-touch-icon" href="icons/enseignants-192.png">
     <title>Rapport d'Évaluation - Inspection Pédagogique</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/js/all.min.js"></script>
-    <!-- Export PDF dédié -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-    <!-- Export Word (.docx natif) -->
-    <script src="https://cdn.jsdelivr.net/npm/docx@9.0.2/build/index.umd.js"></script>
+    <script src="vendor/tailwindcss-play.js"></script>
+    <script src="vendor/fontawesome-6.0.0-all.min.js"></script>
+    <!-- Export PDF dédié (vendorisé : fonctionne hors-ligne / sans CDN) -->
+    <script src="vendor/html2pdf.bundle.min.js"></script>
+    <!-- Export Word (.docx natif) (vendorisé : fonctionne hors-ligne / sans CDN) -->
+    <script src="vendor/docx-9.0.2.umd.js"></script>
 
     <style>
         body { font-family: "Times New Roman", Times, serif; background-color: #f3f4f6; }
@@ -188,7 +194,7 @@
             <button id="admin-login-btn" onclick="window.toggleAdmin()" class="bg-gray-700 hover:bg-gray-800 text-white px-3 py-1 rounded shadow text-xs uppercase font-bold">
                 <i class="fas fa-lock"></i> Admin
             </button>
-            <span id="app-version" class="text-[10px] font-bold text-gray-400 px-1" title="Version installée">v1.27.0</span>
+            <span id="app-version" class="text-[10px] font-bold text-gray-400 px-1" title="Version installée">v1.30.0</span>
         </div>
     </div>
 
@@ -588,8 +594,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.27.0';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.7.28';      // version APK Android (tags android-v*)
+        const APP_VERSION = '1.30.0';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.30.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -653,7 +659,7 @@
         let isLocalMode = false;
         let isAdmin = false;
         let currentReports = [];            // cache des rapports chargés (pour CSV / suppression / stats)
-        const DEFAULT_PASS = "admin2026", CONFIG_PATH = 'config_admin';
+        const DEFAULT_PASS = "admin2026", CONFIG_PATH = 'config/admin';   // chemin à 6 segments (document Firestore valide)
         let currentAdminPassHash = null;    // hash SHA-256 du mot de passe admin courant
         const DRAFT_KEY = 'inspection_draft_v2';
 
@@ -3084,6 +3090,14 @@ ${buildJargonGuide()}`;
             return null;
         }
         function isNativeApp(){ const b = nativeBridge(); return !!(b && b.isNative); }
+
+        // ---------- PWA : service worker ----------
+        // Installable + utilisable hors-ligne (page, libs vendorisées, icônes mises en cache).
+        // PRUDENCE : on n'enregistre PAS dans l'APK (WebView Capacitor) ni en file://, et le SW
+        // ne met en cache QUE nos propres fichiers — Firebase, l'IA et GitHub passent au réseau.
+        if('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !isNativeApp()){
+            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+        }
         // Enregistre un blob sur mobile (Capacitor) ; renvoie un message décrivant l'emplacement, ou null si échec/non-natif.
         async function saveBlobNative(blob, filename){
             const b = nativeBridge();
