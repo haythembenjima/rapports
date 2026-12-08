@@ -19,8 +19,11 @@ function createWindow() {
   win.loadFile(path.join(__dirname, '..', 'index.html'));
 
   // Autorise le microphone (dictée vocale) et les autres médias : application locale de confiance.
+  // (Le réglage de confidentialité « Microphone » de Windows peut tout de même bloquer l'accès.)
   try {
-    win.webContents.session.setPermissionRequestHandler((wc, permission, callback) => callback(true));
+    const ses = win.webContents.session;
+    ses.setPermissionRequestHandler((wc, permission, callback) => callback(true));
+    if (ses.setPermissionCheckHandler) ses.setPermissionCheckHandler(() => true);
   } catch (e) { /* selon la version d'Electron */ }
 
   // Les liens externes (clé API Gemini, etc.) s'ouvrent dans le navigateur par défaut.
