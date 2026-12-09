@@ -1,10 +1,10 @@
 # Rapport d'Inspection — Gestion
 
 [![Télécharger pour Windows](https://img.shields.io/badge/Télécharger-Windows%20(.exe)-1d4ed8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/haythembenjima/rapports/releases/latest/download/Rapport-Inspection-Setup.exe)
-[![Télécharger pour Android](https://img.shields.io/badge/Télécharger-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/haythembenjima/rapports/releases/download/android-v1.7.27/Rapport-Inspection.apk)
+[![Télécharger pour Android](https://img.shields.io/badge/Télécharger-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/haythembenjima/rapports/releases/download/android-v1.31.1/Rapport-Inspection.apk)
 
 > **⬇️ Windows :** [**Installateur (.exe)**](https://github.com/haythembenjima/rapports/releases/latest/download/Rapport-Inspection-Setup.exe) — lien toujours à jour (dernière version).
-> **📱 Android :** [**Application (.apk)**](https://github.com/haythembenjima/rapports/releases/download/android-v1.7.27/Rapport-Inspection.apk) — installez puis autorisez les « sources inconnues ».
+> **📱 Android :** [**Application (.apk)**](https://github.com/haythembenjima/rapports/releases/download/android-v1.31.1/Rapport-Inspection.apk) — installez puis autorisez les « sources inconnues ».
 > &nbsp;·&nbsp; [Toutes les versions](https://github.com/haythembenjima/rapports/releases)
 
 Application de rédaction des rapports d'évaluation d'inspection pédagogique
@@ -36,6 +36,24 @@ Elle fonctionne de trois façons :
 - **Notes manuscrites → rapport** : **Prendre une photo** (mobile), **charger des images** ou **charger un PDF** (notes scannées — chaque page est convertie en image) des prises de notes de la visite.
   - **En ligne** : l'IA multimodale (Gemini) lit les images et pré-remplit description, observations par compétence, **note /20 proposée** et synthèse.
   - **Hors ligne** : reconnaissance du texte sur l'appareil (OCR), puis génération **à partir de la banque de jargon** (observations, **note /20 estimée**, synthèse) — fonctionne aussi sur du texte saisi/corrigé à la main. Dans l'**installateur Windows**, le moteur OCR (Tesseract + données françaises) est **embarqué** → reconnaissance **100 % hors-ligne** dès l'installation. *(En version navigateur, l'OCR se télécharge une fois depuis le CDN puis est mis en cache.)*
+- **Dictée vocale → rapport complet** : décrivez la visite **à l'oral, en arabe ou en français**
+  (bouton **« Dicter »**). L'IA Gemini transcrit, **rédige le rapport complet** (description,
+  observations par compétence, **note /20**, synthèse) **et remplit les champs** (enseignant, classe,
+  effectif, leçon, date, nature…) à partir de ce qui est dit, puis **demande les informations
+  manquantes** dans une petite fenêtre. On peut aussi **écrire/coller** la description au lieu de la
+  dicter. *(Requiert Internet + clé API Gemini ; micro autorisé.)*
+  - **Si « Micro refusé ou indisponible »** : l'application indique désormais la cause précise et
+    la marche à suivre. Pour réautoriser le micro — **navigateur** : cadenas 🔒 à gauche de
+    l'adresse → *Microphone : Autoriser* → recharger ; **Windows** : *Paramètres → Confidentialité
+    et sécurité → Microphone* → activer l'accès des applications ; **Android** : *Paramètres →
+    Applications → Rapport Inspection → Autorisations → Microphone → Autoriser*. Le micro exige une
+    connexion **https://** (ou l'application installée). À défaut, **écrivez/collez** la description
+    puis « Rédiger le rapport (IA) » — le résultat est identique.
+- **Mode administrateur** (bouton **Admin**) : protégé par un mot de passe (par défaut `admin2026`,
+  modifiable). **Mot de passe oublié** : à l'invite Admin, choisissez « réinitialiser » — l'opération
+  est vérifiée par votre **compte e-mail** (bouton Compte). Si vous avez aussi oublié ce mot de passe
+  de compte, « Mot de passe oublié ? » dans la fenêtre Compte vous envoie un **e-mail de
+  réinitialisation** (Firebase) ; une fois connecté, vous définissez un nouveau mot de passe admin.
 
 ## Base des enseignants — fiche en ligne ([`enseignants.html`](./enseignants.html))
 
@@ -79,6 +97,16 @@ avec le nombre d'élèves par classe (niveaux : 2ème ES, 3ème EG, 4ème EG, 8�
 - **Suivi des visites** (privé) : statut à visiter / programmée / faite, dates et remarques
   personnelles de l'inspecteur sur chaque fiche ; **vue Planning** hebdomadaire des enseignants
   visitables créneau par créneau ; alerte « **nouvelles fiches** » depuis la dernière connexion.
+- **Tournée GPS** (bouton **« Tournée GPS »**, espace inspecteur — barre d'outils, en haut) :
+  prépare la tournée du jour. **« Me localiser »** récupère votre position (le téléphone/navigateur
+  demande l'autorisation GPS) ; les lycées sont alors **triés par distance** et chacun affiche un
+  bouton d'**itinéraire** qui ouvre **Google Maps**. **« Localiser les lycées »** place
+  automatiquement les établissements par leur nom (corrigeable : sur place, bouton **« ici »** pour
+  enregistrer la vraie position). La liste privilégie les **visites d'aujourd'hui** selon l'emploi
+  du temps (enseignant « maintenant » mis en avant). Depuis la vue *Établissements*, une petite
+  icône d'itinéraire 🧭 mène aussi directement vers un lycée. *(Le GPS est côté **enseignants.html**,
+  réservé à l'inspecteur connecté en mode admin ; il n'y a pas d'icône GPS dans l'application de
+  rédaction du rapport.)*
 - **Corbeille** (suppression réversible) et **Sauvegarde / Restauration** de toute la base en JSON.
 - **Site installable** (PWA) : sur téléphone, menu du navigateur → « Ajouter à l'écran d'accueil » ;
   sur PC, icône d'installation dans la barre d'adresse. L'icône « Enseignants » s'ouvre alors
