@@ -365,7 +365,7 @@
 
             <!-- NATURE DE LA VISITE (centré, sans cadre) -->
             <p class="text-center font-bold text-base my-3">Nature de la visite :
-                <select id="input-nature" class="border-b border-gray-400 focus:outline-none bg-transparent font-bold">
+                <select id="input-nature" class="border-b border-gray-400 focus:outline-none bg-transparent font-bold" onchange="window.calculateScore && window.calculateScore()">
                     <option value="Inspection">Inspection</option>
                     <option value="Assistance">Assistance</option>
                     <option value="Accompagnement">Accompagnement</option>
@@ -1069,50 +1069,54 @@
         window.autoResize = function(t) { if(t){ t.style.height='auto'; t.style.height=t.scrollHeight+'px'; } };
 
         // --- DICTIONNAIRE JARGON OFFICIEL ET ENRICHI ---
+        // Banque d'observations : une phrase complète par constat, dans le style des rapports 2026/27.
+        // Jetons d'accord : {ens} / {Ens} = l'enseignant(e), {e} = « e » au féminin.
+        // Une variante qui commence par [mot1|mot2] n'est retenue que si la description de la séance
+        // contient l'un de ces mots : les constats très précis n'apparaissent que s'ils ont été décrits.
         const commentsDB = {
-            'org-1': { 0:["aucune trace écrite de préparation (ni fiche, ni planning, ni cours rédigé)","une séance menée sans préparation écrite"], 1:["une préparation limitée à la simple résolution des exercices","une préparation de la leçon non satisfaisante","des fiches pédagogiques mal préparées"], 2:["des fiches pédagogiques manquant de précision","une préparation de la séance insuffisante","l'absence des fiches pédagogiques lors de la séance"], 3:["une préparation du cours acceptable et méthodique","une préparation des cours acceptable"], 4:["une préparation soignée, avec des objectifs clairement formulés","des fiches pédagogiques complètes, où les étapes et leur durée sont prévues"], 5:["une préparation rigoureuse (fiches détaillées, objectifs mesurables, répartition du temps prévue)","une planification précise, effectivement suivie pendant la séance"] },
-            'org-2': { 0:["un cahier de textes non présenté","un cahier de textes vide"], 1:["un cahier de textes qui n'est pas à jour","un cahier de textes où les dernières séances ne sont pas consignées"], 2:["un remplissage irrégulier du cahier de textes","un cahier de textes rempli de façon irrégulière, sans indication systématique des objectifs"], 3:["une tenue régulière du cahier de textes","une tenue du cahier de textes à jour mais dont la présentation est à améliorer"], 4:["un cahier de textes bien tenu","un cahier de textes à jour, où figurent les objectifs et les travaux donnés"], 5:"un cahier de textes tenu avec soin et à jour, objectifs et travaux à faire compris" },
-            'org-3': { 0:"aucune trace de correction sur les cahiers des élèves", 1:["un contrôle très rare et superficiel des cahiers","des cahiers d'élèves non contrôlés"], 2:["un suivi irrégulier des cahiers","des cahiers d'élèves visés de façon irrégulière"], 3:["un suivi régulier des travaux des apprenants","des cahiers d'élèves à contrôler davantage","des cahiers d'élèves à contrôler et à viser"], 4:["un contrôle sérieux et attentif","des cahiers d'élèves bien tenus nécessitant un contrôle plus régulier"], 5:["des cahiers d'élèves contrôlés régulièrement, visés et annotés","un suivi régulier des cahiers, avec les erreurs relevées et corrigées"] },
-            'org-4': { 0:"un retard important qui compromet l'achèvement du programme", 1:["une progression très lente","un retard nécessitant l'élaboration d'un planning détaillé"], 2:["un retard constaté nécessitant un réajustement","un retard constaté dans la progression du programme"], 3:["une progression normale","une progression conforme à la répartition annuelle"], 4:["une bonne gestion du temps didactique","une évolution des cours conforme aux programmes officiels et à la charge horaire","un avancement constaté dans la progression du programme"], 5:"un programme exécuté conformément à la répartition, avec du temps réservé à la consolidation" },
-            'mai-1': { 0:"une langue d'enseignement inadaptée, qui gêne la compréhension des élèves", 1:["un débit d'expression très rapide et des erreurs linguistiques","une faible maîtrise de la langue d'enseignement (maladresses linguistiques fréquentes)","un manque dans la maîtrise de la langue d'enseignement (amalgame entre l'arabe et le français)"], 2:["des phrases parfois incorrectement construites","une maîtrise moyenne de la langue d'enseignement"], 3:["une maîtrise satisfaisante de la langue","une maîtrise acceptable de la langue d'enseignement","une langue d'enseignement simple et adaptée au niveau des élèves","une maîtrise de la langue acceptable malgré quelques maladresses d'expression"], 4:["une évolution en classe avec beaucoup d'aisance","une bonne maîtrise de la langue d'enseignement"], 5:"une expression claire et correcte, avec un débit adapté à la classe" },
-            'mai-2': { 0:["des erreurs scientifiques lourdes","des objectifs non conformes au programme officiel"], 1:"des erreurs scientifiques d'inattention", 2:["une exactitude scientifique qui nécessite plus de rigueur","une maîtrise des connaissances non satisfaisante","des connaissances conformes au programme mais présentées de façon peu claire"], 3:["une maîtrise acceptable des contenus","des connaissances conformes au programme officiel","une maîtrise des connaissances globalement acceptable, des développements plus clairs étant requis","des connaissances conformes au programme dont certaines notions méritent une explication plus approfondie"], 4:["une maîtrise solide des concepts","des connaissances exactes et adaptées au niveau des élèves","une bonne maîtrise des connaissances"], 5:["une maîtrise sûre des contenus, y compris face aux questions imprévues des élèves","des connaissances exactes, bien hiérarchisées et reliées à des situations réelles de gestion"] },
-            'mai-3': { 0:["l'absence de transposition didactique","un contenu présenté tel quel, sans adaptation au niveau des élèves"], 1:["une approche didactique peu adaptée au niveau des élèves","une maîtrise insuffisante de la didactique de la discipline"], 2:["un effort de didactisation qui reste perfectible","une transposition didactique insuffisante","une transposition didactique passable"], 3:["une démarche didactique adéquate","une transposition didactique acceptable"], 4:["une illustration des concepts par des exemples pertinents","des notions illustrées par des exemples tirés de l'environnement des élèves"], 5:"une très bonne maîtrise didactique, les notions étant amenées à partir de situations concrètes puis reprises en synthèse" },
-            'ing-1': { 0:"une démarche purement transmissive et une monopolisation de la parole", 1:["un manque d'implication des élèves","un très faible degré d'intégration des compétences, aggravé par l'absence d'interactivité entre élèves"], 2:["une démarche reposant en grande partie sur la transmission","une démarche reposant sur la participation collective au détriment de l'autonomie des élèves","le recours à une méthode pédagogique passive","une démarche strictement guidée et un enseignement uniforme ne tenant pas compte de l'hétérogénéité de la classe"], 3:["l'adoption d'une méthode active dont la démarche reste à améliorer","une démarche active amorcée, mais où les réponses des élèves sont encore souvent anticipées"], 4:["un travail guidé réalisé avec le concours des élèves","l'adoption d'une méthode active fondée sur le dialogue avec les apprenants"], 5:"une démarche centrée sur l'élève, où les élèves cherchent, proposent et corrigent eux-mêmes" },
-            'ing-2': { 0:"des méthodes inadaptées aux objectifs", 1:["le recours fréquent à la dictée sans explications","un faible niveau d'adéquation entre l'approche pédagogique et les objectifs"], 2:["un choix méthodologique manquant de variété","le recours à une seule méthode pendant toute la séance"], 3:"une utilisation correcte des méthodes actives", 4:"des méthodes variées selon les phases de la séance (découverte, application, synthèse)", 5:["l'application d'une démarche inductive","une démarche inductive bien conduite, des exemples vers la règle"] },
-            'ing-3': { 0:"une absence de fil conducteur logique", 1:"un rythme trop rapide qui ne laisse pas aux élèves le temps de suivre", 2:"des explications longues qui font baisser l'attention de la classe", 3:["un scénario pédagogique cohérent","un enchaînement logique des étapes de la séance"], 4:"des étapes bien articulées et des transitions claires", 5:"un déroulement bien construit, qui maintient l'attention des élèves jusqu'à la fin de la séance" },
-            'ing-4': { 0:["une absence d'utilisation de supports","un tableau non exploité comme il se doit (absence de zones : plan, démonstrations, lexique) et des TIC inexistantes"], 1:["un usage excessif des documents polycopiés","un tableau non maîtrisé et une absence d'exploitation des TIC","un tableau non exploité de façon réfléchie (tableaux mal présentés, absence de calcul justificatif)"], 2:["un tableau qui n'est pas exploité convenablement","une exploitation insatisfaisante du tableau (absence de plan et d'espace réservé aux calculs)"], 3:["des supports variés et pertinents","une exploitation satisfaisante du tableau","des supports variés à enrichir davantage"], 4:["une bonne intégration didactique des supports","des supports variés et adaptés aux objectifs de la séance"], 5:"une schématisation claire et expressive au tableau" },
-            'ges-1': { 0:"un espace classe désorganisé", 1:"une disposition peu propice aux échanges", 2:"une disposition classique en rangées, peu exploitée", 3:["une gestion correcte de l'espace","des déplacements entre les rangs pendant la séance"], 4:"un aménagement favorisant l'interaction", 5:"un espace classe bien exploité (déplacements fréquents, disposition adaptée au travail de groupe)" },
-            'ges-2': { 0:"une classe passive, où presque aucun élève ne participe", 1:["une participation très timide","des techniques d'animation insatisfaisantes"], 2:"des techniques d'animation à revoir", 3:["une classe vivante","des techniques d'animation satisfaisantes mais à améliorer","des techniques d'animation acceptables mais à améliorer"], 4:["des techniques d'animation remarquables","des élèves motivés qui répondent positivement aux interpellations"], 5:["une participation large et spontanée de la classe","une parfaite maîtrise de la classe, des techniques d'animation remarquables et une personnalité très influente positivement"] },
-            'ges-3': { 0:"un climat tendu", 1:["une communication à sens unique","une gestion de la classe insatisfaisante"], 2:"une relation correcte mais parfois distante", 3:["de bons rapports avec les élèves","une gestion de la classe satisfaisante"], 4:"une gestion de la classe à la fois bienveillante et ferme", 5:["une personnalité très influente positivement","l'installation d'une relation de confiance et de bienveillance et une communication efficace"] },
-            'eva-1': { 0:"une absence totale d'évaluation", 1:"l'utilisation de questions fermées favorisant la mémorisation", 2:["une focalisation excessive sur l'aspect technique","une importance insuffisante accordée à l'évaluation diagnostique","une exploitation peu efficace des évaluations diagnostique et formative"], 3:["un usage correct des évaluations","des évaluations formatives présentes au cours de la séance"], 4:["une conception satisfaisante des sujets","des devoirs bien présentés et conformes au programme officiel","le recours aux différents types d'évaluation"], 5:"des évaluations diagnostique, formative et sommative bien articulées entre elles" },
-            'eva-2': { 0:"aucune prise en compte des difficultés des élèves", 1:"l'absence de compte rendu détaillé lors de la correction des devoirs", 2:"quelques tentatives de remédiation ponctuelles", 3:"des activités de remédiation prévues après les évaluations", 4:["une attention ciblée accordée aux élèves en difficulté","une bonne exploitation des erreurs commises par les élèves"], 5:"des erreurs d'élèves reprises en classe et utilisées comme point de départ de la remédiation" },
-            'eva-3': { 0:["des épreuves non conformes","un contrôle continu non respecté (épreuves non conformes aux recommandations)"], 1:"des irrégularités de forme et de fond", 2:"un respect partiel des normes", 3:"des épreuves conformes", 4:["des évaluations bien construites","un devoir de contrôle bien présenté, conforme au programme officiel et adapté au niveau des élèves","des devoirs élaborés conformément aux instructions officielles et adaptés au niveau des élèves"], 5:"des épreuves bien calibrées (difficulté progressive, barème détaillé, durée adaptée)" },
-            'pro-1': { 0:["un refus manifeste de formation","une absence de participation aux séances de formation"], 1:"un faible intérêt pour le développement professionnel", 2:["une participation passive aux journées de formation","un besoin de tirer un plus grand profit des séances de formation"], 3:["une assiduité régulière aux sessions de formation","une assistance aux séances de formation à mieux exploiter","de bonnes intentions pédagogiques et une grande disposition à la formation"], 4:["un investissement sérieux dans la formation, dont on retrouve des traces en classe","une assiduité régulière aux sessions de formation et un travail accompli avec soin"], 5:"une autoformation régulière, visible dans le renouvellement des supports et des activités" },
-            'pro-2': { 0:"aucune initiative pédagogique relevée", 1:"des pratiques reconduites d'une séance à l'autre sans renouvellement", 2:"quelques efforts timides d'innovation", 3:"une participation active à la vie de l'établissement", 4:"des propositions concrètes au sein de l'équipe pédagogique", 5:"des initiatives pédagogiques personnelles (projets, clubs, supports conçus pour la classe)" },
-            'pro-3': { 0:["une incapacité à remettre en question ses pratiques","une absence du sens de l'écoute et un refus de mettre en œuvre les recommandations"], 1:"des difficultés à analyser objectivement ses réussites ou échecs", 2:"un début d'analyse réflexive à approfondir", 3:"une capacité d'auto-évaluation correcte", 4:["une ouverture remarquable aux conseils","une attitude d'écoute positive et une analyse réflexive très satisfaisante","une ouverture à la critique et une volonté de s'engager dans une démarche de développement professionnel"], 5:"une analyse lucide de sa propre séance, avec des pistes d'amélioration proposées spontanément" }
+            'org-1': { 0:["Aucune préparation écrite n'a été présentée : ni fiche pédagogique, ni planning, ni cours scientifique.","Absence de préparation pédagogique : pas de fiches pédagogiques, pas de cours scientifique ni de planning."], 1:["La préparation se limite à la résolution des exercices, sans fiche pédagogique ni scénario.","Les fiches pédagogiques ne sont pas conformes au travail présenté ; elles sont mal présentées et peu exploitées."], 2:["Les fiches pédagogiques manquent de précision : les tâches de {ens} et celles des élèves, les consignes et la durée des étapes n'y figurent pas.","Les fiches pédagogiques n'étaient pas disponibles lors de la séance."], 3:["La préparation de la séance est acceptable ; les fiches gagneraient à préciser la durée de chaque étape.","Les fiches pédagogiques sont présentes et conformes à la séance observée, sans scénario détaillé."], 4:["La préparation est soignée et les objectifs de la séance sont clairement formulés.","Les fiches pédagogiques sont complètes : étapes, consignes et durées y sont prévues."], 5:"La préparation est rigoureuse (fiches détaillées, objectifs mesurables, répartition du temps) et elle est effectivement suivie pendant la séance." },
+            'org-2': { 0:["Le cahier de textes n'a pas été présenté.","Le cahier de textes n'est pas rempli."], 1:"Le cahier de textes n'est pas à jour : les dernières séances n'y sont pas consignées.", 2:"Le cahier de textes est rempli de façon irrégulière, sans indication systématique des objectifs.", 3:["Le cahier de textes est à jour, mais sa présentation est à améliorer (séparation des séances et des mois, objectifs).","Le cahier de textes est à jour mais non conforme, sur le plan de la forme, aux recommandations en vigueur."], 4:["Le cahier de textes est à jour et bien tenu.","Le cahier de textes est à jour ; les objectifs et les travaux donnés y figurent."], 5:"Le cahier de textes est tenu avec soin et à jour, objectifs et travaux à faire compris." },
+            'org-3': { 0:"Les cahiers des élèves ne portent aucune trace de contrôle.", 1:["Les cahiers des élèves ne sont pas contrôlés : ils comportent des fautes d'orthographe et des erreurs non corrigées.","[trous|à trous] Les cahiers des élèves sont visés mais non contrôlés : fautes d'orthographe, graphiques mal présentés et synthèses à trous, alors que la synthèse doit être élaborée par les élèves eux-mêmes.","[dict] Les cahiers des élèves ne sont pas contrôlés et comportent beaucoup de fautes, les réponses étant dictées par {ens}."], 2:"Les cahiers des élèves sont visés de façon irrégulière ; plusieurs erreurs n'y sont pas relevées.", 3:["Les cahiers des élèves sont suivis, mais le contrôle doit être plus régulier.","Les cahiers des élèves sont visés ; leur contrôle reste à approfondir (orthographe, présentation des tableaux et des graphiques)."], 4:"Les cahiers des élèves sont contrôlés sérieusement et régulièrement.", 5:"Les cahiers des élèves sont contrôlés régulièrement, visés et annotés ; les erreurs y sont relevées et corrigées." },
+            'org-4': { 0:"Le retard accumulé compromet l'achèvement du programme.", 1:"La progression est très lente ; un planning détaillé est nécessaire pour rattraper le retard.", 2:["Un retard est constaté dans la progression du programme.","Le planning est approximatif : le nombre de séances prévu ne correspond pas à celui consigné dans le cahier de textes."], 3:["La progression dans l'exécution du programme est normale.","La progression est conforme à la répartition annuelle."], 4:"La progression est conforme au programme officiel et à la charge horaire.", 5:"Le programme est exécuté conformément à la répartition annuelle, avec du temps réservé à la consolidation." },
+            'mai-1': { 0:"La langue d'enseignement est inadaptée et gêne la compréhension des élèves.", 1:["L'expression orale comporte de nombreuses fautes et la voix est peu audible.","La langue d'enseignement est mal maîtrisée : amalgame fréquent entre l'arabe et le français et maladresses d'expression."], 2:["La langue d'enseignement est simple, mais des fautes d'accord et un amalgame entre l'arabe et le français sont relevés.","Le débit de parole est monotone et certaines phrases sont mal construites."], 3:["La langue d'enseignement est simple et adaptée au niveau des élèves, malgré quelques maladresses d'expression.","La maîtrise de la langue d'enseignement est acceptable."], 4:"{Ens} s'exprime avec aisance, dans une langue correcte et adaptée aux élèves.", 5:"L'expression est claire et correcte, avec un débit adapté à la classe." },
+            'mai-2': { 0:["Des erreurs scientifiques importantes ont été relevées au cours de la séance.","Les contenus traités ne sont pas conformes au programme officiel."], 1:["Des erreurs scientifiques ont été relevées et n'ont pas été corrigées.","[tva|actualis|périmé] Les supports utilisés ne sont pas actualisés : les taux de TVA en vigueur ne sont pas appliqués et les dates des exercices ne sont pas mises à jour."], 2:["Les connaissances sont conformes au programme mais présentées de façon peu claire.","[mécanique] La maîtrise des connaissances n'est pas satisfaisante : la séance se limite au calcul mécanique, sans approfondissement des notions ni explication de leur sens."], 3:["Les connaissances communiquées sont conformes au programme officiel.","Les connaissances sont conformes au programme ; certaines notions méritent une explication plus approfondie."], 4:"Les connaissances sont exactes et adaptées au niveau des élèves.", 5:["Les contenus sont maîtrisés avec sûreté, y compris face aux questions imprévues des élèves.","Les connaissances sont exactes, bien hiérarchisées et reliées à des situations réelles de gestion."] },
+            'mai-3': { 0:["Les notions ne sont ni construites ni mises en relation avec les prérequis des élèves.","Le contenu est présenté tel quel, sans transposition didactique."], 1:["Aucune notion n'est expliquée : ni le comment ni le pourquoi des calculs ne sont abordés.","[contexte|contextualis] Le cas n'est pas placé dans son contexte, ce qui nuit à la compréhension des élèves."], 2:["La transposition didactique est passable : les notions sont énoncées plus qu'elles ne sont construites.","[anticip|erreur|erron] La transposition didactique reste insuffisante : l'erreur n'est pas exploitée comme levier d'apprentissage et la construction du savoir est court-circuitée par l'anticipation des réponses."], 3:["La démarche didactique est adéquate.","[+prérequis|+rappel] La transposition didactique est acceptable ; le rappel des prérequis est réinvesti dans l'activité."], 4:"Les notions sont illustrées par des exemples tirés de l'environnement des élèves.", 5:"Les notions sont amenées à partir de situations concrètes, puis reprises en synthèse avec les élèves." },
+            'ing-1': { 0:"La démarche est purement transmissive : {ens} fait tout à la place des élèves, qui se contentent de recopier les réponses.", 1:["Les élèves sont peu impliqués : ils recopient les réponses sans échange.","[travail personnel] L'élève passe au tableau sans son travail personnel et sans accompagnement ; la correction se limite à la transcription des réponses.","[dict] Les réponses sont dictées par {ens} et recopiées par les élèves, sans échange."], 2:["La démarche repose sur la participation collective, au détriment de l'autonomie des élèves.","[groupe] Le travail en groupes est mal exploité : aucune durée n'est fixée et {ens}, au lieu de guider les élèves, leur fournit les réponses."], 3:["{Ens} adopte une méthode active, mais les réponses des élèves sont encore souvent anticipées.","[groupe] Le travail en groupes constitue un atout ; il reste à fixer des consignes et une durée pour chaque tâche."], 4:["Les élèves sont associés à la construction du savoir à travers un dialogue guidé.","[+pourquoi|+explication] Après un temps de réflexion, les élèves expliquent au tableau le comment et le pourquoi de leurs réponses."], 5:"La démarche est centrée sur l'élève : les élèves cherchent, proposent et corrigent eux-mêmes." },
+            'ing-2': { 0:"Les méthodes employées ne sont pas adaptées aux objectifs de la séance.", 1:["Les objectifs de la séance ne sont ni clairs ni mesurables.","[protocole|répète] Le même protocole se répète pour chaque question, sans mise en situation ni phase de recherche."], 2:["Une seule méthode est employée pendant toute la séance.","Les objectifs de la séance sont formulés de façon vague."], 3:"Les méthodes actives sont utilisées correctement.", 4:"Les méthodes varient selon les phases de la séance (découverte, application, synthèse).", 5:"Une démarche inductive est bien conduite, des exemples vers la règle." },
+            'ing-3': { 0:"Absence de scénario pédagogique précisant les tâches de {ens} et celles des élèves, les consignes et la durée de chaque étape.", 1:["Les activités s'enchaînent sans liaison ni synthèse.","[minutes] La gestion du temps n'est pas maîtrisée : une grande partie de l'activité prévue reste à traiter en fin de séance."], 2:["Le passage d'une activité à l'autre se fait sans liaison et sans synthèse partielle.","[trous|à trous] La synthèse est distribuée à trous au lieu d'être élaborée avec les élèves."], 3:"Le scénario pédagogique est cohérent ; la synthèse de chaque partie reste à faire avec les élèves.", 4:"Les étapes sont bien articulées et les transitions claires.", 5:"Le déroulement est bien construit et maintient l'attention des élèves jusqu'à la fin de la séance." },
+            'ing-4': { 0:"Le tableau n'est pas organisé (ni plan, ni lexique, ni espace de calcul) et les TIC ne sont pas exploitées.", 1:["Le tableau est mal exploité : écriture peu lisible, tableaux de calcul mal présentés et sans intitulé, aucune utilisation des couleurs.","Les supports ne sont ni contextualisés ni adaptés au niveau des élèves."], 2:["L'exploitation du tableau est insatisfaisante (absence de plan et d'espace réservé aux calculs) et les TIC ne sont pas exploitées.","[deux tableaux|seul tableau|un seul des] Le tableau est partiellement exploité : un seul des tableaux de la salle est utilisé, la partie lexique est pauvre et aucune synthèse partielle n'y figure."], 3:["Le tableau est organisé (plan, développement, lexique), mais la partie lexique reste pauvre.","Les supports sont adaptés ; les TIC pourraient servir à présenter les tableaux et les graphiques."], 4:["Les supports sont variés et adaptés aux objectifs de la séance.","Le tableau est bien organisé et lisible."], 5:"Le tableau est clair et structuré, et les TIC sont utilisées à bon escient." },
+            'ges-1': { 0:"L'espace de la classe est désorganisé.", 1:["La disposition de la salle ne permet pas les échanges.","{Ens} ne se déplace pas et ne suit pas le travail des élèves."], 2:"La disposition de la salle permet de se déplacer, mais les déplacements restent sans pertinence pédagogique (pas de suivi du travail des élèves).", 3:"La disposition de la salle est acceptable et permet de circuler entre les rangs.", 4:["L'aménagement de la salle favorise les échanges ; {ens} circule et accompagne le travail des élèves.","[groupe] L'aménagement de la salle est adapté au travail en groupes ; {ens} circule entre les groupes et accompagne leur travail."], 5:"L'espace est bien exploité : disposition adaptée au travail prévu et suivi constant des élèves." },
+            'ges-2': { 0:"Aucune technique d'animation n'est mise en œuvre durant la séance.", 1:["La participation des élèves est très faible.","[compris] La vérification de la compréhension se limite à la question « avez-vous compris ? »."], 2:"Les techniques d'animation sont à revoir : pas de consignes précises, pas de durée, pas de mise en commun des productions.", 3:["La classe est vivante, mais la parole reste concentrée sur quelques élèves.","[groupe] Les techniques d'animation sont acceptables mais méritent d'être améliorées : fixer des consignes et une durée pour chaque tâche, faire présenter et confronter les productions des groupes."], 4:"Les élèves sont motivés et répondent volontiers aux sollicitations.", 5:"La participation est large et spontanée." },
+            'ges-3': { 0:"Le climat de la classe est tendu.", 1:["La communication est quasi absente : aucun échange n'a lieu, ni entre les élèves ni avec {ens}.","[audible|voix] La communication est défaillante : la voix est peu audible et les élèves sont peu sollicités."], 2:["Les échanges entre élèves sont rares et ne sont pas exploités.","[groupe] La communication est réelle au sein des groupes, mais aucun échange n'est organisé en classe entière pour confronter les réponses."], 3:"La relation avec les élèves est bonne ; les échanges entre élèves restent à développer.", 4:"La communication est à la fois bienveillante et ferme.", 5:"Une relation de confiance est installée et la communication est efficace." },
+            'eva-1': { 0:"Aucune évaluation n'a été menée durant la séance.", 1:"Aucune évaluation diagnostique ni formative n'a été menée : pas de rappel des prérequis, pas de vérification de l'atteinte des objectifs.", 2:["L'évaluation reste limitée : aucune évaluation formative n'a été constatée pour vérifier l'atteinte des objectifs.","[+prérequis|+rappel] Une évaluation diagnostique est menée à travers le rappel des prérequis, mais aucune évaluation formative n'a été constatée."], 3:"Des évaluations formatives ponctuent la séance, sans vérification systématique après chaque partie.", 4:"Les évaluations diagnostique et formative sont présentes et exploitées.", 5:"Les évaluations diagnostique, formative et sommative sont bien articulées entre elles." },
+            'eva-2': { 0:"Aucune remédiation n'a été constatée : les erreurs des élèves ne sont pas exploitées.", 1:["Les erreurs des élèves ne sont pas exploitées et ne donnent lieu à aucune remédiation.","[efface|erron|réécri|remplac] L'erreur n'est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse, ce qui prive la classe d'une occasion de remédiation."], 2:"Quelques tentatives de remédiation ponctuelles sont relevées, sans analyse des erreurs avec la classe.", 3:"Les erreurs sont corrigées, mais rarement analysées avec les élèves.", 4:"Les erreurs des élèves sont exploitées et donnent lieu à une remédiation.", 5:"Les erreurs des élèves sont reprises en classe et servent de point de départ à la remédiation." },
+            'eva-3': { 0:"Les devoirs de contrôle ne sont pas conformes aux recommandations officielles.", 1:["Le devoir de contrôle ne respecte pas le principe de la difficulté croissante et le cas ne comporte pas de fil conducteur.","[hors chapitre|relève pas du chapitre|relèvent pas du chapitre] Le devoir de contrôle comporte des notions qui ne relèvent pas du chapitre étudié."], 2:["Les épreuves ne respectent que partiellement les recommandations officielles.","Le devoir de contrôle repose surtout sur des calculs mécaniques et ne prépare pas l'élève à l'analyse et à la prise de décision."], 3:["Le devoir de contrôle est conforme au programme et respecte le principe de la difficulté croissante ; sa présentation reste à améliorer.","Les devoirs sont conformes au programme ; le fil conducteur des cas traités mérite plus d'attention."], 4:"Les devoirs sont bien présentés, conformes au programme officiel et adaptés au niveau des élèves.", 5:"Les épreuves sont bien calibrées (difficulté progressive, barème détaillé, durée adaptée)." },
+            'pro-1': { 0:"{Ens} ne participe pas aux séances de formation.", 1:"{Ens} manifeste peu d'intérêt pour la formation.", 2:"{Ens} assiste aux séances de formation, mais celles-ci n'ont pas de répercussion visible sur ses pratiques de classe.", 3:"{Ens} assiste aux réunions et aux séances de formation ; leurs acquis restent à mieux réinvestir en classe.", 4:"{Ens} suit les séances de formation et en réinvestit les acquis en classe.", 5:"Une autoformation régulière se voit dans le renouvellement des supports et des activités." },
+            'pro-2': { 0:"Aucune initiative ni innovation n'a été constatée.", 1:"Les pratiques sont reconduites d'une séance à l'autre sans renouvellement.", 2:"Quelques efforts d'innovation, encore timides, sont relevés.", 3:"{Ens} propose quelques activités et supports au-delà du manuel.", 4:"{Ens} fait des propositions concrètes au sein de l'équipe pédagogique.", 5:"Des initiatives pédagogiques personnelles sont relevées (projets, clubs, supports conçus pour la classe)." },
+            'pro-3': { 0:"Lors de l'entretien, {ens} n'a pas reconnu les insuffisances relevées.", 1:"Lors de l'entretien, {ens} a eu du mal à analyser sa propre séance.", 2:"Lors de l'entretien, {ens} a reconnu une partie des insuffisances relevées.", 3:"Lors de l'entretien, {ens} s'est montré{e} à l'écoute et a pris note des remarques formulées.", 4:"Lors de l'entretien, {ens} a identifié de {soi}-même ses principales insuffisances et les moyens d'y remédier.", 5:"Lors de l'entretien, {ens} a analysé sa séance avec lucidité et proposé spontanément des pistes d'amélioration." }
         };
 
         const recoDB = {
-            'org-1': ["préparer rigoureusement les fiches pédagogiques","préparer ses séances (fiches, planning, synthèse…)","se munir de ses fiches pédagogiques lors de la séance","fixer pour chaque séance des objectifs clairs","préparer la fiche séance comme il se doit","fixer un objectif clair, réalisable et mesurable pour chaque partie de la leçon"],
-            'org-2': ["formuler clairement les objectifs sur le cahier de textes","soigner la présentation du cahier de textes","tenir le cahier de textes conformément aux directives administratives","consigner chaque séance dans le cahier de textes le jour même"],
-            'org-3': ["contrôler davantage les cahiers des élèves","contrôler et viser régulièrement les cahiers des élèves"],
-            'org-4': ["veiller à l'exécution du programme sans retard","rattraper le retard accusé dans la progression du programme","préparer une répartition pédagogique détaillée pour chaque classe"],
-            'mai-1': ["surveiller les expressions et éviter le métalangage","contrôler le langage d'enseignement, donner à sa voix des nuances variées et avoir un débit de parole adapté","faire varier sa voix et circuler entre les rangs pour intéresser le maximum des élèves"],
-            'mai-2': ["veiller à l'exactitude des connaissances dispensées","bien préparer les exemples pour éviter toute confusion","vérifier les définitions et les calculs avant la séance pour éviter les erreurs scientifiques","expliquer davantage les concepts","varier les exemples pour mieux illustrer les notions","bien préparer les questions pour éviter toute confusion"],
-            'mai-3': ["faire émerger les représentations des élèves sans se contenter de donner la bonne réponse","partir d'une situation concrète, proche des élèves, avant d'introduire la notion"],
-            'ing-1': ["laisser l'initiative aux élèves et ne pas anticiper les réponses","accorder un temps de réflexion suffisant aux élèves avant de passer à la correction","céder la parole aux élèves pour s'exprimer et favoriser l'autonomie des apprenants","éviter la participation collective au profit du travail individuel","prendre en compte les savoirs antérieurs et les représentations des apprenants","laisser l'initiative aux élèves, ne pas anticiper les réponses et éviter la monopolisation de la parole","confier aux élèves des tâches à réaliser seuls ou en binôme avant la mise en commun"],
-            'ing-2': ["appliquer une démarche inductive (partir des exemples pour généraliser)","choisir la méthode en fonction de l'objectif de chaque phase de la séance","changer d'approche lorsque les élèves ne suivent plus","adopter une démarche interactive"],
-            'ing-3': ["élaborer au préalable un plan de discussion cohérent","faire une synthèse après chaque partie de la leçon","bien gérer le temps alloué à chaque étape de la séance","établir le bilan des acquis après chaque partie de la leçon","préparer le compte rendu de la correction en relevant les erreurs commises"],
-            'ing-4': ["recourir à la schématisation des notions pour éviter les développements longs","exploiter judicieusement le tableau","faire un choix judicieux et traiter des activités riches et contextualisées","varier et enrichir les supports, les contextualiser et les adapter au niveau des élèves","recourir aux TIC (tableur, document projeté) pour les documents longs et les calculs répétitifs","exploiter de façon plus claire et lisible le tableau"],
-            'ges-1': ["aménager l'espace classe pour favoriser les échanges","occuper l'espace et circuler entre les rangées"],
-            'ges-2': ["varier les techniques d'animation (jeu de rôles, etc.)","améliorer les techniques d'animation et impliquer davantage les élèves dans l'enrichissement de la leçon","favoriser les échanges inter-élèves","éviter la monopolisation de la parole et l'anticipation des réponses","développer la participation et la coopération entre élèves","veiller à donner la parole de manière équilibrée et équitable dans la classe","faire participer la plus grande partie de la classe à l'enrichissement de la leçon","mieux organiser la participation des élèves"],
-            'ges-3': ["réduire la monopolisation de la parole","gérer les échanges et les conflits socio-cognitifs","gérer davantage les discussions en classe"],
-            'eva-1': ["viser la consolidation à travers la correction des devoirs","accorder plus d'importance à l'évaluation diagnostique et exploiter l'évaluation formative","prévoir une courte évaluation formative à la fin de chaque partie de la leçon"],
-            'eva-2': ["prendre en considération l'hétérogénéité des élèves","exploiter l'erreur dans le processus d'apprentissage","évaluer les acquis des élèves après chaque étape afin de les consolider","exploiter les erreurs commises par les élèves pour la remédiation","annoter les copies des élèves pour leur permettre de se corriger","permettre à l'élève de saisir son erreur pour s'auto-corriger sans le brusquer"],
-            'eva-3': ["se conformer aux recommandations officielles afférentes à la consistance des épreuves","éviter le travail purement mécanique et la redondance des calculs et favoriser la prise de décisions","respecter le principe de difficultés croissantes dans les épreuves","se conformer aux recommandations relatives au contrôle continu","accorder plus d'importance au fil conducteur des cas traités"],
-            'pro-1': ["tirer meilleur profit du contenu des séances de formation","se documenter sur les points du programme qui posent problème (manuels, guides pédagogiques, ressources de l'inspection)"],
-            'pro-2': ["proposer ses propres supports ou activités au lieu de s'en tenir au manuel","participer aux travaux de l'équipe disciplinaire et aux projets de l'établissement"],
-            'pro-3': ["analyser d'une façon continue ses pratiques professionnelles","avoir le sens de l'écoute et s'impliquer dans son travail et dans les tâches de formation"]
+            'org-1': ["préparer ses séances : planning, fiches pédagogiques et scénario précisant les tâches de l'enseignant et des élèves, les consignes et la durée de chaque étape","préparer ses séances comme il se doit (planning, fiches pédagogiques, cours scientifique, scénario pédagogique, corrigé des activités)","formuler des objectifs clairs et mesurables pour chaque séance et se munir de ses fiches pédagogiques"],
+            'org-2': ["soigner la forme du cahier de textes (séparation des séances et des mois, objectifs de chaque séance)","mettre le cahier de textes en conformité avec les recommandations de forme","consigner chaque séance dans le cahier de textes le jour même"],
+            'org-3': ["contrôler régulièrement les cahiers des élèves (orthographe, présentation des tableaux et des graphiques)","contrôler et viser régulièrement les cahiers des élèves et faire corriger les erreurs relevées"],
+            'org-4': ["établir un planning réaliste et rattraper le retard accusé dans la progression du programme","préparer une répartition annuelle détaillée pour chaque classe et la confronter régulièrement au cahier de textes"],
+            'mai-1': ["soigner l'expression orale (prononciation, accords) et éviter l'amalgame entre l'arabe et le français","éviter l'amalgame des deux langues et varier le débit de parole","[audible|voix] soigner l'expression orale et rendre la voix plus audible"],
+            'mai-2': ["vérifier les définitions et les calculs avant la séance pour éviter les erreurs scientifiques","expliquer le sens des notions, au-delà du calcul mécanique","[tva|actualis|périmé] actualiser les supports d'apprentissage et d'évaluation (taux de TVA en vigueur, dates des exercices)"],
+            'mai-3': ["expliquer le comment et le pourquoi de chaque notion, en s'appuyant sur un rappel des prérequis","construire les notions avec les élèves à partir de leurs prérequis au lieu de leur donner directement la réponse","[contexte|contextualis] contextualiser le cas étudié avant de passer aux calculs"],
+            'ing-1': ["accorder un temps de travail personnel avant le passage au tableau et laisser les élèves construire les réponses","laisser l'initiative aux élèves, ne pas anticiper les réponses et éviter la monopolisation de la parole","[travail personnel] exiger le travail personnel des élèves avant le passage au tableau","[groupe] mieux exploiter le travail en groupes : fixer une durée, guider les élèves sans leur donner les réponses, faire présenter et confronter les productions des groupes"],
+            'ing-2': ["formuler des objectifs clairs et mesurables et adopter une démarche active centrée sur l'élève","varier les méthodes selon l'objectif de chaque phase de la séance","appliquer une démarche inductive (partir des exemples pour généraliser)"],
+            'ing-3': ["élaborer la synthèse avec les élèves et l'inscrire au tableau après chaque partie de la leçon","faire la liaison entre les activités et une synthèse après chaque partie de la leçon","[trous|à trous] élaborer la synthèse avec les élèves, l'inscrire au tableau et éviter les synthèses à trous","[minutes] mieux gérer le temps de la séance en fixant une durée à chaque étape"],
+            'ing-4': ["organiser le tableau (plan, développement lisible, lexique) et intégrer les TIC","améliorer l'exploitation du tableau (plan, lexique, couleurs, lisibilité, présentation des tableaux de calcul) et intégrer les TIC","choisir des activités riches et contextualisées, adaptées au niveau des élèves","[deux tableaux|seul tableau|un seul des] enrichir la partie lexique, exploiter tous les tableaux de la salle et intégrer les TIC"],
+            'ges-1': ["circuler entre les rangs et suivre le travail des élèves, au tableau comme à leur place","aménager la salle pour faciliter le travail en groupes et les échanges"],
+            'ges-2': ["fixer des consignes et une durée pour chaque tâche, puis faire présenter et confronter les productions","faire participer le plus grand nombre d'élèves et éviter l'anticipation des réponses","[compris] vérifier la compréhension par des questions ciblées, au-delà de la simple question « avez-vous compris ? »"],
+            'ges-3': ["organiser des échanges en classe entière pour confronter les réponses et gérer les conflits socio-cognitifs","favoriser les échanges entre élèves et entre les élèves et l'enseignant"],
+            'eva-1': ["intégrer des évaluations formatives après chaque partie de l'activité","intégrer des évaluations formatives pour vérifier l'atteinte des objectifs de chaque étape","[sans rappel|aucun rappel|pas de rappel] commencer la séance par un rappel et une vérification des prérequis, et intégrer des évaluations formatives"],
+            'eva-2': ["exploiter l'erreur : faire analyser la réponse erronée par l'élève et ses camarades avant de construire la réponse exacte","prévoir des activités de remédiation à partir des erreurs relevées","[efface|réécri|orthographe] suivre le travail de l'élève au tableau, corriger les fautes d'orthographe et de calcul, et exploiter les erreurs au lieu de les effacer"],
+            'eva-3': ["concevoir des devoirs respectant le principe de la difficulté croissante, articulés autour d'un fil conducteur et privilégiant les questions de réflexion","éviter les calculs mécaniques et répétitifs dans les devoirs et favoriser l'analyse et la prise de décision","[hors chapitre|relève pas du chapitre|relèvent pas du chapitre] concevoir des devoirs articulés autour d'un fil conducteur et limités aux notions du chapitre"],
+            'pro-1': ["réinvestir les acquis des séances de formation dans ses pratiques de classe","se documenter sur les points du programme qui posent problème (manuels, guides pédagogiques, ressources de l'inspection)"],
+            'pro-2': ["proposer ses propres supports ou activités au lieu de s'en tenir au manuel","participer aux travaux de l'équipe disciplinaire"],
+            'pro-3': ["analyser ses séances après coup pour repérer ce qui a fonctionné et ce qui reste à revoir","s'appuyer sur les remarques de l'entretien pour faire évoluer ses pratiques"]
         };
 
         // ---------- BANQUE DE PHRASES ÉDITABLE (observations + recommandations) ----------
@@ -1137,26 +1141,59 @@
         }
         // key distingue les emplacements (ex. 'obs:org-1:3') pour que deux indicateurs d'un même dossier
         // ne tombent pas systématiquement sur la même position de variante.
-        function pickVariant(v, key) {
-            if(Array.isArray(v)) {
-                const a = v.filter(x => x && String(x).trim());
-                if(!a.length) return '';
-                return a[hashStr(dossierSeed() + '#' + (key || '')) % a.length];
+        // Texte de la description, sans accents ni majuscules : sert à retenir les variantes conditionnelles.
+        function normCond(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+        function lessonText() { const el = document.getElementById('desc-lesson'); return normCond(el ? el.value : ''); }
+        // Un mot-clé « +mot » ne compte que s'il n'est pas nié juste avant (sans, aucun, pas de, ni).
+        function keywordHit(txt, kw) {
+            const affirm = kw.startsWith('+');
+            const k = normCond(affirm ? kw.slice(1) : kw).trim();
+            if(!k) return false;
+            let i = txt.indexOf(k);
+            while(i >= 0) {
+                if(!affirm) return true;
+                const before = txt.slice(Math.max(0, i - 25), i);
+                if(!/(sans|aucun|aucune|pas d[eu']?|ni)\s+(\S+\s+){0,2}$/.test(before)) return true;
+                i = txt.indexOf(k, i + k.length);
             }
-            return v ? String(v) : '';
+            return false;
+        }
+        // Variante « [mot1|mot2] texte » : retenue seulement si la description contient un des mots.
+        // Elle est alors préférée aux variantes générales, puisqu'elle colle à ce qui a été observé.
+        function splitCond(x) {
+            const m = String(x).match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);
+            return m ? { kws: m[1].split('|'), text: m[2] } : { kws: null, text: String(x) };
+        }
+        function pickVariant(v, key) {
+            const all = (Array.isArray(v) ? v : [v]).filter(x => x && String(x).trim()).map(splitCond);
+            if(!all.length) return '';
+            const txt = lessonText();
+            const cond = all.filter(o => o.kws && o.kws.some(k => keywordHit(txt, k)));
+            const pool = cond.length ? cond : all.filter(o => !o.kws);
+            if(!pool.length) return '';
+            return pool[hashStr(dossierSeed() + '#' + (key || '')) % pool.length].text;
+        }
+        // Accord en genre des phrases de la banque : {ens}, {Ens}, {il}, {Il}, {e}, {soi}.
+        function applyGender(t) {
+            if(!t) return t;
+            const g = genderTokens();
+            return String(t)
+                .replace(/\{ens\}/g, g.article).replace(/\{Ens\}/g, g.f ? "L'enseignante" : "L'enseignant")
+                .replace(/\{il\}/g, g.pronoun).replace(/\{Il\}/g, g.Pronoun)
+                .replace(/\{soi\}/g, g.f ? 'elle' : 'lui').replace(/\{e\}/g, g.f ? 'e' : '');
         }
         function hasVal(v){ return v !== undefined && v !== null && !(Array.isArray(v) && v.filter(x=>x&&String(x).trim()).length===0) && !(typeof v==='string' && !v.trim()); }
         // Observation pour un indicateur à un niveau donné (custom prioritaire, sinon défaut)
         function obsPhrase(id, score) {
             const c = CUSTOM_BANK.observations && CUSTOM_BANK.observations[id] ? CUSTOM_BANK.observations[id][score] : undefined;
             const v = hasVal(c) ? c : (commentsDB[id] ? commentsDB[id][score] : '');
-            return pickVariant(v, 'obs:' + id + ':' + score);
+            return applyGender(pickVariant(v, 'obs:' + id + ':' + score));
         }
         // Recommandation pour un indicateur (custom prioritaire, sinon défaut)
         function recoPhrase(id) {
             const c = CUSTOM_BANK.recommandations ? CUSTOM_BANK.recommandations[id] : undefined;
             const v = hasVal(c) ? c : recoDB[id];
-            return pickVariant(v, 'reco:' + id);
+            return applyGender(pickVariant(v, 'reco:' + id));
         }
         function updateBankStatus() {
             const el = document.getElementById('bank-status'); if(!el) return;
@@ -1184,7 +1221,7 @@
                 recommandations[item.id] = Array.isArray(rbase) ? rbase : [rbase];
             }));
             const out = {
-                "_aide": "Ajoutez autant de variantes que vous voulez dans chaque liste. Niveaux : 0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent. La variante retenue dépend du dossier (enseignant, date, établissement, classe) : un même dossier donne toujours le même texte. Conservez la structure et réimportez ce fichier.",
+                "_aide": "Ajoutez autant de variantes que vous voulez dans chaque liste. Niveaux : 0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent. La variante retenue dépend du dossier (enseignant, date, établissement, classe) : un même dossier donne toujours le même texte. Une observation = une phrase complète (elle devient un tiret du rapport). {ens} et {Ens} donnent « l'enseignant(e) », {e} ajoute « e » au féminin. Une variante qui commence par [mot1|mot2] n'est retenue que si la description de la séance contient l'un de ces mots (+mot : le mot ne doit pas être précédé de « sans », « aucun », « pas de »). Conservez la structure et réimportez ce fichier.",
                 "_indicateurs": legend,
                 "observations": observations,
                 "recommandations": recommandations
@@ -1224,6 +1261,19 @@
             notify("Banque de phrases réinitialisée.", "info");
         };
 
+        // Met une phrase de la banque sous forme de puce : majuscule initiale, point final.
+        function asBullet(t) {
+            let x = String(t || '').trim();
+            if(!x) return '';
+            x = x.charAt(0).toUpperCase() + x.slice(1);
+            if(!/[.!?»)]$/.test(x)) x += '.';
+            else if(/[»)]$/.test(x) && !/[.!?][»)]$/.test(x)) x += '.';
+            return '- ' + x;
+        }
+
+        // Observations d'une compétence, sur le modèle des rapports 2026/27 :
+        // un tiret par constat (dans l'ordre des composantes), une invitation pour les composantes
+        // faibles (note ≤ 2), puis la phrase de clôture « Globalement, … ».
         window.updateCategoryObservation = function(catIndex) {
             const cat = gridData[catIndex];
             const txtArea = document.getElementById(`obs-cat-${catIndex}`);
@@ -1250,46 +1300,21 @@
             });
 
             if(allRated && itemsData.length > 0) {
-                let positives = itemsData.filter(i => i.score >= 3 && i.text).map(i => i.text);
-                let negatives = itemsData.filter(i => i.score < 3 && i.text).map(i => i.text);
+                const g = genderTokens();
+                const lines = itemsData.filter(i => i.text).map(i => asBullet(i.text));
 
-                // 1) ARGUMENTS (constats)
-                let sentence = "";
-                let intro = "Concernant " + cat.cat.toLowerCase() + ", on relève ";
-                if (cat.id === "mai") intro = "Au niveau de la maîtrise disciplinaire, on note ";
-                if (cat.id === "ges") intro = "Pour la gestion de la classe, on observe ";
-                if (cat.id === "pro") intro = "Sur le plan professionnel, on souligne ";
-
-                if (negatives.length === 0) {
-                    sentence = intro + joinWithCommas(positives) + ".";
-                } else if (positives.length === 0) {
-                    sentence = intro + joinWithCommas(negatives) + ".";
-                } else if (positives.length >= negatives.length) {
-                    sentence = `Bien que l'on observe ${joinWithCommas(positives)}, on relève cependant ${joinWithCommas(negatives)}.`;
-                } else {
-                    const negJoined = joinWithCommas(negatives);
-                    const deLiaison = /^[aàâäeéèêëiîïoôöuùûühyœæ]/i.test(negJoined) ? "d'" : "de ";
-                    sentence = `Malgré ${joinWithCommas(positives)}, la prestation souffre malheureusement ${deLiaison}${negJoined}.`;
+                // Invitation : une seule, pour la composante la plus faible (note ≤ 2), comme dans les rapports.
+                // Pas d'invitation pour le parcours professionnel, qui relève de l'entretien.
+                let recs = cat.id === 'pro' ? [] : itemsData.filter(i => i.score <= 2).sort((x, y) => x.score - y.score)
+                    .map(i => recoPhrase(i.id)).filter(Boolean);
+                recs = recs.slice(0, 1);
+                if (recs.length) {
+                    const art = g.article.charAt(0).toUpperCase() + g.article.slice(1);
+                    lines.push(`${art} est ${g.f ? 'invitée' : 'invité'} à ${joinEt(recs)}.`);
                 }
+                lines.push(categoryAppreciation(cat.id, itemsData));
 
-                const parts = [ sentence.charAt(0).toUpperCase() + sentence.slice(1) ];
-
-                // Toutes les compétences : on ajoute propositions + appréciation générale (comme dans les fiches)
-                {
-                    const g = genderTokens();
-                    // 2) PROPOSITIONS : recommandations pour les composantes à améliorer (note <= 3)
-                    let recs = itemsData.filter(i => i.score <= 3).map(i => recoPhrase(i.id)).filter(Boolean);
-                    recs = [...new Set(recs)].slice(0, 3);
-                    if (recs.length) {
-                        const art = g.article.charAt(0).toUpperCase() + g.article.slice(1);
-                        parts.push(`${art} est ${g.f ? 'invitée' : 'invité'} à ${joinEt(recs)}.`);
-                    }
-                    // 3) APPRÉCIATION GÉNÉRALE
-                    const avg = itemsData.reduce((a, i) => a + i.score, 0) / itemsData.length;
-                    parts.push(categoryAppreciation(cat.id, avg));
-                }
-
-                txtArea.value = parts.filter(Boolean).join(' ');
+                txtArea.value = lines.filter(Boolean).join('\n');
                 window.autoResize(txtArea);
             }
         }
@@ -1300,23 +1325,38 @@
             const c = arr.slice(); const last = c.pop();
             return c.join(", ") + " et " + last;
         }
-        // Appréciation générale d'une compétence selon le niveau moyen (adjectifs au féminin)
-        function categoryAppreciation(catId, avg) {
-            let q;
-            if (avg < 2) q = "insuffisante";
-            else if (avg < 3) q = "passable";
-            else if (avg < 4) q = "acceptable";
-            else if (avg < 4.5) q = "satisfaisante";
-            else q = "remarquable";
+        // Qualificatif selon le niveau moyen, tel qu'employé dans les rapports :
+        // n'est pas satisfaisant / passable / acceptable / satisfaisant / très satisfaisant.
+        function qualif(avg, fem, plur) {
+            const e = (fem ? 'e' : '') + (plur ? 's' : '');
+            const etre = plur ? 'sont' : 'est';
+            if (avg < 2) return `${plur ? 'ne sont pas' : "n'est pas"} satisfaisant${e}`;
+            if (avg < 3) return `${etre} passable${plur ? 's' : ''}`;
+            if (avg < 4) return `${etre} acceptable${plur ? 's' : ''}`;
+            if (avg < 4.5) return `${etre} satisfaisant${e}`;
+            return `${etre} très satisfaisant${e}`;
+        }
+        // Phrase de clôture d'une compétence. items : [{id, score}] ou moyenne (ancien appel).
+        function categoryAppreciation(catId, items) {
+            const list = Array.isArray(items) ? items : null;
+            const avgOf = arr => arr.reduce((a, i) => a + i.score, 0) / arr.length;
+            const avg = list ? avgOf(list) : Number(items) || 0;
+            // Maîtrise : connaissances et didactique jugées séparément quand elles divergent.
+            if (catId === 'mai' && list) {
+                const k = list.find(i => i.id === 'mai-2'), d = list.find(i => i.id === 'mai-3');
+                if (k && d && qualif(k.score, true) !== qualif(d.score, true)) {
+                    return `Globalement, la maîtrise des connaissances ${qualif(k.score, true)} ; la maîtrise de la didactique de la discipline ${qualif(d.score, true)}.`;
+                }
+            }
             const lead = {
-                org: "Globalement, l'organisation du travail est",
-                mai: "Dans l'ensemble, la maîtrise des connaissances et de la didactique de la discipline est",
-                ing: "D'une façon générale, l'ingénierie de l'apprentissage est",
-                ges: "Globalement, la gestion de la classe est",
-                eva: "Globalement, l'évaluation est",
-                pro: "Sur le plan professionnel, l'implication est"
-            };
-            return `${lead[catId] || "Globalement, cette compétence est"} ${q}.`;
+                org: ["l'organisation du travail", true, false],
+                mai: ["la maîtrise des connaissances et de la didactique de la discipline", true, false],
+                ing: ["l'ingénierie de l'apprentissage", true, false],
+                ges: ["la gestion de la classe", true, false],
+                eva: ["les pratiques d'évaluation", true, true],
+                pro: ["l'engagement professionnel", false, false]
+            }[catId] || ["cette compétence", true, false];
+            return `Globalement, ${lead[0]} ${qualif(avg, lead[1], lead[2])}.`;
         }
 
         function joinWithCommas(arr) {
@@ -1343,7 +1383,11 @@
             const sEl = document.getElementById('final-score-display');
             if(sEl && !manualScore) {
                 const score = count > 0 ? (total / (count * 5)) * 20 : 0;
-                sEl.value = count > 0 ? score.toFixed(2) : '';
+                // Visite d'accompagnement : pas de note dans le rapport (comme dans les rapports réels).
+                // La note issue de la grille reste consultable au survol ; on peut aussi la saisir.
+                const accomp = /accompagnement/i.test((document.getElementById('input-nature') || {}).value || '');
+                sEl.value = (count > 0 && !accomp) ? score.toFixed(2) : '';
+                sEl.title = (count > 0 && accomp) ? `Accompagnement : note laissée vide. Indication d'après la grille : ${score.toFixed(2)} / 20` : '';
             }
         };
 
@@ -1591,7 +1635,7 @@
             const btn = event?.currentTarget;
             if(btn){ btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
             try {
-                const prompt = `Tu es inspecteur(trice) de l'enseignement. Reformule la description suivante du déroulement d'une séance pédagogique dans un style administratif d'inspection : factuel, neutre, à la 3e personne, au présent, sans jugement de valeur. Conserve la chronologie des phases (mise en situation, développement, synthèse, évaluation). Réponds uniquement par le texte reformulé, sans titre ni mise en forme Markdown.\n\nTexte brut : "${t.value}"`;
+                const prompt = `Tu es inspecteur(trice) de l'enseignement. Reformule la description suivante du déroulement d'une séance pédagogique dans un style administratif d'inspection : factuel, neutre, à la 3e personne, au présent, sans jugement de valeur. Suis la structure : situation de la séance dans le programme (chapitre, section, activité), entrée en séance, puis « Le protocole suivi tout au long de la séance : » et ce que font concrètement l'enseignant et les élèves, enfin ce qui manque, dit comme un fait. N'ajoute aucune phase ni aucun fait absent du texte brut. Réponds uniquement par le texte reformulé, sans titre ni mise en forme Markdown.\n\nTexte brut : "${t.value}"`;
                 t.value = await geminiGenerate(prompt);
                 window.autoResize(t);
                 window.saveDraft();
@@ -1619,8 +1663,10 @@
                  const prompt = `Tu es inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). Rédige une synthèse d'inspection formelle et concise pour ${civ} ${nom}.
 Contraintes :
 - Accorde systématiquement le texte au genre indiqué (${g.f ? "féminin : enseignante, elle" : "masculin : enseignant, il"}).
-- Structure en 3 parties : 1) une introduction de 2 phrases mettant en avant les principaux atouts ; 2) une liste de recommandations à l'infinitif (puces avec « - ») ; 3) une courte conclusion d'encouragement adaptée au niveau de la note.
+- Nature de la visite : ${(document.getElementById('input-nature')||{}).value || 'non précisée'}.
+- Ne reprends que des constats présents dans les observations ci-dessous ; n'en invente aucun.
 - Style administratif, sobre, sans Markdown (pas de **gras**, pas de titres #).
+${STYLE_RAPPORT}
 Données :\n${ctx}`;
                  const txt = document.getElementById('global-comment');
                  txt.value = await geminiGenerate(prompt);
@@ -1635,16 +1681,29 @@ Données :\n${ctx}`;
         // ---------- IA MULTIMODALE : NOTES MANUSCRITES -> RAPPORT ----------
         // (geminiGenerateParts est défini plus haut : appel REST avec parts mixtes texte + images)
 
+        // Style attendu, tiré des rapports d'inspection 2026/27 (exemple anonymisé).
+        const STYLE_RAPPORT = `STYLE ATTENDU (modèle des rapports récents de l'inspecteur) :
+- Description : situer la séance (chapitre, section, activité traitée), dire comment elle commence (rappel des prérequis ou non), puis « Le protocole suivi tout au long de la séance : » et décrire concrètement ce que font l'enseignant et les élèves (qui passe au tableau, ce qui se passe quand la réponse est fausse). Terminer par ce qui manque, dit comme un fait (« Aucun échange n'a lieu… »). Pas de jugement dans la description. Ne pas inventer de phases (mise en situation, synthèse…) qui n'ont pas eu lieu.
+- Observations : une ligne par constat, chaque ligne commençant par « - ». Un constat = un fait observé, puis si utile son effet sur l'apprentissage. Un point fort peut précéder une réserve (« … constitue un atout. Toutefois, … »). Ajouter si besoin « L'enseignant(e) est invité(e) à … ». Dernière ligne, sans tiret : « Globalement, [la compétence] est [n'est pas satisfaisante | passable | acceptable | satisfaisante]. »
+- Parcours professionnel : s'appuyer sur l'entretien qui suit la séance (ce que l'enseignant a reconnu, son attitude).
+- Synthèse : commencer directement par « Après discussion, il est recommandé à [M./Mme Nom] de : », puis 6 à 11 recommandations à l'infinitif, une par ligne commençant par « - », précises et chacune rattachée à un constat (ordre : préparation, démarche, erreur et évaluation, synthèse, tableau et TIC, cahiers, langue). Finir par 2 ou 3 phrases : attitude pendant l'entretien, priorités ; si la note est basse ou s'il s'agit d'un accompagnement : « Une prochaine visite permettra d'apprécier la mise en œuvre de ces recommandations. »
+- À éviter : superlatifs, formules creuses (« optimiser la qualité de l'enseignement », « efficacité certaine », « recommandations qui lui sont prodiguées », « modifier autant que de besoin ses pratiques »), affirmations non observées.
+Exemple de bloc d'observations (Évaluation) :
+- Une évaluation diagnostique est menée en début de séance à travers le rappel des prérequis.
+- Aucune évaluation formative n'a été constatée : l'atteinte des objectifs n'est pas vérifiée après chaque partie de l'activité.
+- L'erreur n'est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse, ce qui prive la classe d'une occasion de remédiation.
+Globalement, les pratiques d'évaluation sont passables.`;
+
         // Construit un guide de jargon (extrait de la banque) pour orienter le style de l'IA
         function buildJargonGuide() {
             let s = '';
             gridData.forEach((cat, idx) => {
                 s += `${idx}. ${cat.cat}\n   Composantes : ${cat.items.map(i => i.label).join(' ; ')}\n`;
                 const frags = [];
-                cat.items.forEach(it => { [1,3,5].forEach(lv => { const v = commentsDB[it.id] && commentsDB[it.id][lv]; if(v){ const x = Array.isArray(v)?v[0]:v; if(x) frags.push(x); } }); });
+                cat.items.forEach(it => { [1,3,5].forEach(lv => { const v = commentsDB[it.id] && commentsDB[it.id][lv]; if(v){ const x = Array.isArray(v)?v[0]:v; if(x) frags.push(applyGender(splitCond(x).text)); } }); });
                 s += `   Tournures : ${frags.slice(0,5).join(' ; ')}\n`;
                 const recs = [];
-                cat.items.forEach(it => { const r = recoDB[it.id]; if(r) recs.push(Array.isArray(r)?r[0]:r); });
+                cat.items.forEach(it => { const r = recoDB[it.id]; if(r) recs.push(applyGender(splitCond(Array.isArray(r)?r[0]:r).text)); });
                 s += `   Recommandations : ${recs.slice(0,4).join(' ; ')}\n`;
             });
             return s;
@@ -1740,15 +1799,17 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) 
   "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
   "scores": [20 entiers de 0 à 5 (0=néant…5=excellent), ordre EXACT du guide ci-dessous],
   "note": 0,
-  "synthese": "1-2 phrases d'atouts, puis recommandations à l'infinitif (chaque ligne débutant par « - »), puis une conclusion d'encouragement.",
+  "synthese": "« Après discussion, il est recommandé à … de : » puis recommandations à l'infinitif (chaque ligne débutant par « - »), puis 2 ou 3 phrases de conclusion (voir STYLE ATTENDU).",
   "missing": ["libellés en français des informations d'identité/contexte NON mentionnées, ex. 'Classe', 'Effectif total', 'Date de la visite'"]
 }
 
 Règles impératives :
 - Dans "fields", ne remplis QUE ce qui est explicitement dit ; sinon laisse "" ET ajoute le libellé correspondant à "missing".
 - "civility" : déduis le genre de l'enseignant s'il est évident, sinon "".
-- "observations" EXACTEMENT 6 éléments (2 à 4 phrases chacun). "scores" EXACTEMENT 20 entiers. "note" sur 20, cohérente avec les scores.
+- "observations" EXACTEMENT 6 éléments : chacun = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU). "scores" EXACTEMENT 20 entiers. "note" sur 20, cohérente avec les scores.
 - Accorde TOUT le texte au genre de l'enseignant. Réutilise le jargon du guide. N'invente aucun fait absent de la description.
+
+${STYLE_RAPPORT}
 
 Guide de jargon par compétence (composantes ; tournures ; recommandations) :
 ${buildJargonGuide()}`;
@@ -1977,14 +2038,16 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown),
   "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
   "scores": [20 entiers de 0 à 5 (0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent), dans l'ordre EXACT des composantes listées dans le guide ci-dessous],
   "note": 0,
-  "synthese": "1 à 2 phrases d'introduction sur les atouts, puis des recommandations à l'infinitif (chaque recommandation sur une nouvelle ligne débutant par « - »), puis une courte conclusion d'encouragement adaptée au niveau global."
+  "synthese": "« Après discussion, il est recommandé à … de : » puis des recommandations à l'infinitif (chaque recommandation sur une nouvelle ligne débutant par « - »), puis 2 ou 3 phrases de conclusion (voir STYLE ATTENDU)."
 }
 
 Règles impératives :
-- "observations" doit contenir EXACTEMENT 6 éléments (un par compétence). Chaque observation = 2 à 4 phrases mêlant constats et propositions.
+- "observations" doit contenir EXACTEMENT 6 éléments (un par compétence). Chaque observation = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU).
 - "scores" doit contenir EXACTEMENT 20 entiers (un par composante, même ordre que le guide). "note" = moyenne ramenée sur 20 (arrondie à 0,5 près) cohérente avec les scores.
 - Réutilise le VOCABULAIRE et les TOURNURES du guide (jargon d'inspection officiel). N'invente aucun fait absent des notes.
 - Style sobre, neutre, sans Markdown.
+
+${STYLE_RAPPORT}
 
 Guide de jargon par compétence (composantes ; tournures ; recommandations) :
 ${buildJargonGuide()}`;
@@ -3384,6 +3447,8 @@ ${buildJargonGuide()}`;
             const run = (text, bold=false) => new D.TextRun({ text, bold, font: FONT, size: SZ });
             const p = (children, align) => new D.Paragraph({ children: Array.isArray(children)?children:[children], alignment: align, spacing:{ after: 20, before: 20 } });
             const pt = (text, bold=false, align) => p([run(text, bold)], align);
+            // Un paragraphe par ligne : les retours à la ligne des zones de texte (tirets) sont conservés.
+            const ptm = (text, bold=false, align) => { const ls = String(text || '').split(/\r?\n/); return ls.map(l => pt(l, bold, align)); };
             const cell = (children, opts={}) => new D.TableCell({ children: Array.isArray(children)?children:[children],
                 columnSpan: opts.colSpan, verticalMerge: opts.vMerge, width: opts.width, shading: opts.shade ? { fill: opts.shade } : undefined,
                 verticalAlign: D.VerticalAlign.CENTER });
@@ -3427,7 +3492,7 @@ ${buildJargonGuide()}`;
             ]})]);
 
             const descr = table([ new D.TableRow({ children: [
-                cell([ pt("Description du déroulement de la leçon", true), pt(val('desc-lesson')) ]) ]})]);
+                cell([ pt("Description du déroulement de la leçon", true), ...ptm(val('desc-lesson')) ]) ]})]);
 
             // Grille
             const gridRows = [ new D.TableRow({ tableHeader:true, children: [
@@ -3441,7 +3506,7 @@ ${buildJargonGuide()}`;
                     if(i === 0) children.push(cell([ pt(catObj.cat, true) ], { vMerge: D.VerticalMergeType.RESTART }));
                     else children.push(cell([ p([]) ], { vMerge: D.VerticalMergeType.CONTINUE }));
                     children.push(cell([ pt(item.label) ]));
-                    if(i === 0) children.push(cell([ pt((data.observations && data.observations['cat_'+idx]) || '') ], { vMerge: D.VerticalMergeType.RESTART }));
+                    if(i === 0) children.push(cell(ptm((data.observations && data.observations['cat_'+idx]) || ''), { vMerge: D.VerticalMergeType.RESTART }));
                     else children.push(cell([ p([]) ], { vMerge: D.VerticalMergeType.CONTINUE }));
                     gridRows.push(new D.TableRow({ children }));
                 });
@@ -3455,7 +3520,7 @@ ${buildJargonGuide()}`;
 
             // Note + signatures
             const sig = table([ new D.TableRow({ children: [
-                cell([ p([run("Note : ", true), run(val('final-score-display')+" / 20", true)]) ]),
+                cell([ p([run("Note : ", true), run((val('final-score-display') || '……')+" / 20", true)]) ]),
                 cell([ pt("Fait à : "+val('footer-place-inspector')+"   le : "+val('footer-date-inspector'), false, D.AlignmentType.CENTER),
                        pt("Signature de l'inspecteur (trice)", true, D.AlignmentType.CENTER) ]),
                 cell([ pt("Lu et reçu copie conforme", false, D.AlignmentType.RIGHT),
@@ -3480,94 +3545,65 @@ ${buildJargonGuide()}`;
              const nameParts = rawName.split(/\s+/);
              if (nameParts.length > 1) { nameParts.pop(); displayName = nameParts.join(' '); }
              const fullName = document.getElementById('input-teacher').value.trim() ? `${civility} ${displayName}` : g.article;
-             const score = parseFloat(document.getElementById('final-score-display').value) || 0;
+             // Niveau d'après la grille (la note affichée peut être vide, par ex. en accompagnement).
+             const scored = [];
+             gridData.forEach(cat => cat.items.forEach(item => {
+                 const r = document.querySelector(`input[name="${item.id}"]:checked`);
+                 if(r) scored.push({ id: item.id, cat: cat.id, score: parseInt(r.value) });
+             }));
+             const typed = parseFloat(String(document.getElementById('final-score-display').value || '').replace(',', '.'));
+             const score = scored.length ? scored.reduce((a, i) => a + i.score, 0) / scored.length * 4 : (isNaN(typed) ? 0 : typed);
+             const nature = (document.getElementById('input-nature') || {}).value || '';
 
-             let pointsForts = [];
-             let recommandations = [];
-
-             gridData.forEach((cat) => {
-                 cat.items.forEach(item => {
-                    const r = document.querySelector(`input[name="${item.id}"]:checked`);
-                    const val = r ? parseInt(r.value) : -1;
-                    if(val !== -1) {
-                         if(val >= 4) {
-                             let t = obsPhrase(item.id, val);
-                             if(t) { if(t.endsWith('.')) t = t.slice(0, -1); pointsForts.push(t); }
-                         } else if(val <= 3) {
-                             const rec = recoPhrase(item.id);
-                             if(rec) recommandations.push(rec);
-                         }
-                    }
-                 });
-             });
+             // Recommandations : une par composante notée ≤ 3, dans l'ordre des rapports
+             // (préparation, démarche, évaluation, synthèse, tableau, cahiers, langue, formation).
+             const ORDER = ['org-1','org-4','mai-2','mai-3','ing-1','ing-2','ges-2','ges-3','ges-1','eva-1','eva-2','ing-3','ing-4','eva-3','org-3','org-2','mai-1','pro-1','pro-2','pro-3'];
+             const rank = id => { const k = ORDER.indexOf(id); return k < 0 ? 99 : k; };
+             // Composantes faibles (≤ 2) d'abord ; les composantes « acceptables » (3) complètent la liste
+             // tant qu'elle reste courte, sauf la progression du programme et le parcours (rien à corriger à ce niveau).
+             const weakItems = scored.filter(i => i.score <= 2);
+             const midItems = scored.filter(i => i.score === 3 && i.id !== 'org-4' && i.cat !== 'pro');
+             const chosen = weakItems.concat(weakItems.length < 8 ? midItems.slice(0, 8 - weakItems.length) : []);
+             let recommandations = chosen.sort((x, y) => rank(x.id) - rank(y.id))
+                 .map(i => recoPhrase(i.id)).filter(Boolean);
+             recommandations = [...new Set(recommandations)].slice(0, 11);
 
              let text = "";
-
-             // 1. INTRODUCTION
-             if (score >= 16) {
-                 text += `La séance observée chez ${fullName} est de bonne tenue. On relève en particulier `;
-             } else if (score >= 13) {
-                 text += `${fullName} assume son travail avec sérieux. La visite fait ressortir `;
-             } else if (score >= 10) {
-                 text += `Le travail de ${fullName} est en progrès. On note notamment `;
-             } else {
-                 text += `L'évaluation de ${fullName} montre un travail qui nécessite des réajustements, malgré `;
-             }
-
-             if(pointsForts.length > 0) {
-                 let firstPoint = pointsForts[0];
-                 text += firstPoint.charAt(0).toLowerCase() + firstPoint.slice(1);
-                 if (pointsForts.length > 1) {
-                     let secondPoint = pointsForts[1];
-                     text += " ainsi qu'" + secondPoint.charAt(0).toLowerCase() + secondPoint.slice(1) + ".\n\n";
-                 } else { text += ".\n\n"; }
-             } else {
-                 text = `L'évaluation de ${fullName} montre un travail qui nécessite des réajustements pédagogiques et didactiques majeurs.\n\n`;
-             }
-
-             // 2. RECOMMANDATIONS
              if(recommandations.length > 0) {
-                 if (score >= 14) {
-                     text += `Quelques points restent à travailler. ${g.Pronoun} est ${g.f ? 'invitée' : 'invité'} à :\n`;
-                 } else {
-                     text += `Il lui est recommandé de :\n`;
-                 }
-                 recommandations.slice(0, 5).forEach(r => {
-                     let clean = r.trim();
-                     text += `- ${clean.charAt(0).toLowerCase() + clean.slice(1)} ;\n`;
+                 text += `Après discussion, il est recommandé à ${fullName} de :\n`;
+                 recommandations.forEach(r => {
+                     const clean = r.trim().replace(/[.;]+$/, '');
+                     text += `- ${clean.charAt(0).toUpperCase() + clean.slice(1)}.\n`;
                  });
              }
 
-             // 3. CONCLUSION (variantes accordées au genre, choix stable pour un même dossier)
+             // Conclusion : attitude lors de l'entretien, priorités, suite donnée.
              const adj = (m, fem) => g.f ? fem : m;
-             let conclusionOptions;
-             if(score >= 16) conclusionOptions = [
-                 `Je l'encourage à poursuivre dans cette voie.`,
-                 `${g.Pronoun} sait intéresser les élèves à son cours et assure un enseignement solide. Je l'encourage à poursuivre dans cette voie.`,
-                 `Le sérieux et le dynamisme constatés pendant la visite méritent d'être soulignés. Je lui adresse mes encouragements.`
-             ];
-             else if(score >= 13) conclusionOptions = [
-                 `${g.Pronoun} montre un réel intérêt pour ses élèves. Je l'encourage à persévérer.`,
-                 `${adj('Sérieux','Sérieuse')} et ${adj('impliqué','impliquée')}, ${g.pronoun} a les moyens de progresser encore en appliquant les recommandations ci-dessus. Je l'encourage à persévérer.`,
-                 `${adj('Sérieux','Sérieuse')}, ${fullName} pourra consolider ses acquis en mettant en œuvre les recommandations formulées lors de cette visite.`
-             ];
-             else if(score >= 10) conclusionOptions = [
-                 `Des progrès restent à faire, mais la bonne volonté constatée permet d'envisager une amélioration rapide.`,
-                 `${fullName} pourra améliorer son enseignement en appliquant les recommandations ci-dessus.`,
-                 `${adj('Sérieux','Sérieuse')}, ${fullName} dispose des bases nécessaires ; l'application des recommandations formulées devrait se traduire par des progrès visibles en classe.`,
-                 `La volonté de bien faire est réelle. Il reste à ${fullName} à mettre en pratique les recommandations formulées.`,
-                 `${fullName} ${adj('est attaché','est attachée')} à bien faire ; ${g.pronoun} devra appliquer les recommandations formulées pour améliorer les apprentissages des élèves.`
-             ];
-             else conclusionOptions = [
-                 `Des efforts importants et une remise en question de sa pratique sont nécessaires pour corriger les dysfonctionnements relevés.`,
-                 `En appliquant les recommandations formulées, ${g.article} pourra progressivement améliorer son enseignement.`,
-                 `Il reste à ${fullName} des progrès importants à accomplir ; les recommandations ci-dessus sont à mettre en œuvre en priorité.`,
-                 `${fullName} est ${adj('appelé','appelée')} à fournir les efforts nécessaires pour s'acquitter convenablement de sa tâche ; les recommandations ci-dessus constituent les priorités.`,
-                 `Le travail observé présente des manques qu'il faut impérativement combler ; avec plus d'efforts, ${g.pronoun} pourra améliorer ses pratiques.`
-             ];
-             let conclusion = pickVariant(conclusionOptions, 'conclusion:' + (score >= 16 ? 'a' : score >= 13 ? 'b' : score >= 10 ? 'c' : 'd'));
+             const catAvg = {};
+             gridData.forEach(c => { const l = scored.filter(i => i.cat === c.id); if(l.length) catAvg[c.id] = l.reduce((a, i) => a + i.score, 0) / l.length; });
+             const THEME = { org: 'de préparation', mai: 'de maîtrise des contenus', ing: 'de démarche pédagogique', ges: 'de gestion de la classe', eva: "d'évaluation", pro: 'de formation' };
+             const weakest = Object.keys(catAvg).filter(k => k !== 'pro' && catAvg[k] < 3).sort((x, y) => catAvg[x] - catAvg[y]).slice(0, 3).map(k => THEME[k]);
+             const best = Object.keys(catAvg).filter(k => k !== 'pro' && catAvg[k] >= 3.5).sort((x, y) => catAvg[y] - catAvg[x]).map(k => 'notamment en matière ' + THEME[k])[0];
+             const refl = (scored.find(i => i.id === 'pro-3') || {}).score;
+             const parts = [];
+             if(refl !== undefined) {
+                 if(refl >= 4) parts.push(`${fullName} a fait preuve d'une bonne capacité d'analyse réflexive lors de l'entretien.`);
+                 else if(refl >= 3) parts.push(`${fullName} s'est ${adj('montré réceptif', 'montrée réceptive')} aux remarques formulées lors de l'entretien.`);
+                 else if(refl === 2) parts.push(`Lors de l'entretien, ${fullName} a reconnu une partie des insuffisances relevées.`);
+             }
+             const prio = weakest.length ? `, notamment en matière ${weakest.length === 1 ? weakest[0] : weakest.slice(0, -1).join(', ') + ' et ' + weakest[weakest.length - 1]}` : '';
+             if(score >= 15) {
+                 parts.push(`La séance observée est de bonne tenue${best ? ', ' + best : ''}. Je l'encourage à poursuivre dans cette voie.`);
+             } else if(score >= 12) {
+                 parts.push(`${parts.length ? g.Pronoun : fullName} dispose d'atouts réels${best ? ', ' + best : ''}. La mise en œuvre des recommandations ci-dessus${prio ? prio.replace(', notamment en matière', ', en particulier en matière') + ',' : ''} devrait se traduire par des progrès visibles en classe.`);
+             } else if(score >= 10) {
+                 parts.push(`Des efforts restent à fournir${prio}. L'application des recommandations ci-dessus devrait permettre de progresser.`);
+             } else {
+                 parts.push(`Des efforts importants restent à fournir pour améliorer les pratiques pédagogiques${prio}.`);
+             }
+             if(score < 12 || /accompagnement/i.test(nature)) parts.push(`Une prochaine visite permettra d'apprécier la mise en œuvre de ces recommandations.`);
 
-             text += `\n${conclusion}`;
+             text += `\n${parts.join(' ')}`;
 
              const box = document.getElementById('global-comment');
              box.value = text;
