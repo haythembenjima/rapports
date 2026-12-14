@@ -594,8 +594,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.32.0';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.32.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.32.1';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.32.1';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -1530,25 +1530,38 @@
                     notify("Fiche enseignant existante retrouvée et mise à jour dans la base.", "info", 6000);
                     return;
                 }
-                // Création d'une nouvelle fiche : identité connue du rapport + première visite.
+                // Création d'une nouvelle fiche : toutes les infos connues du rapport + 1re visite.
                 const val = id => (document.getElementById(id)?.value || '').trim();
+                // Classe inspectée + effectif → entrée « classes » (clé au même format que la base,
+                // pour se recoller à l'emploi du temps que l'enseignant saisira plus tard). Le niveau
+                // (2ES/3EG/4EG/8T/9T) et les stats « élèves par niveau » s'en déduisent automatiquement.
+                const classeRaw = val('input-class');
+                const classKey = classeRaw ? classeRaw.replace(/\s+/g, ' ').toUpperCase().replace(/[.~*\[\]]/g, '') : '';
+                const effectif = parseInt(val('input-students-total')) || parseInt(val('input-students-present')) || 0;
+                const classes = {}; if(classKey) classes[classKey] = effectif;
+                // Type d'établissement déduit du nom (par défaut « Lycée », rectifiable).
+                const etabName = val('input-establishment');
+                const etabFold = etabName.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+                const etabType = /coll[eè]?ge|technique/.test(etabFold) ? 'Collège technique' : 'Lycée';
                 const fiche = {
                     nom,
                     grade: val('input-grade'),
-                    etablissement: val('input-establishment'),
+                    etabType,
+                    etablissement: etabName,
                     cre: val('input-region'),
                     dateRecrutement: val('input-recrutement'),
                     anneeScolaire: val('input-year'),
                     derniereNote: v.note, dateNote: v.date, inspecteur: v.inspecteur,
                     notesHistory: (v.date || v.note) ? [{ date: v.date, note: v.note, inspecteur: v.inspecteur, ts: Date.now() }] : [],
-                    emploi: {}, classes: {},
+                    emploi: {}, classes, totalEleves: classKey ? effectif : 0,
                     insp: code, code: genFicheCode(),
                     ownerUid: currentUser.uid, createdFromReport: true,
                     createdAt: Timestamp.now(), updatedAt: Timestamp.now()
                 };
                 const ref = await addDoc(FICHES(), fiche);
                 prefillFicheId = ref.id;
-                notify("Nouvelle fiche créée dans la base des enseignants pour « " + nom + " » — complétez-la côté « Base des enseignants ».", "success", 8000);
+                const extra = classKey ? (" — classe " + classeRaw + (effectif ? " (" + effectif + " élèves)" : "")) : "";
+                notify("Nouvelle fiche créée dans la base des enseignants pour « " + nom + " »" + extra + ". Complétez l'emploi du temps côté « Base des enseignants ».", "success", 8000);
             } catch(e){ /* la sauvegarde du rapport prime ; on n'interrompt pas */ }
         }
 
