@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guide — Application d'inspection (Gestion)</title>
+<style>
+  :root{ --bleu:#1d4ed8; --fonce:#1e293b; --gris:#475569; --clair:#f1f5f9; --vert:#047857; }
+  *{ box-sizing:border-box; }
+  body{ font-family:-apple-system,"Segoe UI",Roboto,Arial,sans-serif; color:var(--fonce); line-height:1.5; margin:0; background:#fff; }
+  .page{ max-width:800px; margin:0 auto; padding:28px 22px 40px; }
+  h1{ color:var(--bleu); font-size:24px; margin:0 0 2px; }
+  .sub{ color:var(--gris); margin:0 0 18px; font-size:14px; }
+  h2{ font-size:17px; color:#fff; background:var(--bleu); padding:7px 12px; border-radius:8px; margin:22px 0 10px; }
+  h2 .n{ background:#fff; color:var(--bleu); border-radius:50%; width:22px; height:22px; display:inline-block; text-align:center; line-height:22px; font-size:13px; margin-right:7px; font-weight:bold; }
+  p{ margin:6px 0; }
+  ol,ul{ margin:6px 0 6px; padding-left:22px; }
+  li{ margin:4px 0; }
+  .card{ border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin:10px 0; background:#fff; }
+  .lien{ display:inline-block; background:var(--clair); border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; font-family:monospace; font-size:13px; color:#0f172a; word-break:break-all; }
+  .tag{ display:inline-block; font-size:12px; font-weight:bold; padding:2px 8px; border-radius:20px; }
+  .reco{ background:#dcfce7; color:var(--vert); }
+  .astuce{ background:#fef9c3; color:#854d0e; border-radius:8px; padding:10px 12px; font-size:14px; margin:10px 0; }
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .feat{ background:var(--clair); border-radius:8px; padding:10px 12px; font-size:14px; }
+  .feat b{ color:var(--bleu); }
+  footer{ margin-top:26px; border-top:2px solid #e2e8f0; padding-top:12px; color:var(--gris); font-size:13px; }
+  @media print{ body{ font-size:12px; } .page{ padding:0; } h2{ -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+  @media (max-width:560px){ .grid{ grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <h1>Application d'inspection pédagogique — Gestion</h1>
+  <p class="sub">Guide de démarrage pour les inspecteurs · rapports d'inspection + base des enseignants + itinéraire GPS</p>
+
+  <div class="card">
+    <b>En bref :</b> chaque inspecteur dispose de <b>sa propre base d'enseignants</b>, de <b>ses propres rapports</b> et de <b>son propre code</b>,
+    totalement indépendants des autres. Vous travaillez chacun de votre côté, en toute confidentialité.
+  </div>
+
+  <h2><span class="n">1</span>Ouvrir l'application</h2>
+  <p>Trois possibilités — la plus simple d'abord :</p>
+
+  <div class="card">
+    <p><span class="tag reco">LE PLUS SIMPLE</span> &nbsp;<b>Dans le navigateur</b> (téléphone ou ordinateur, rien à installer) :</p>
+    <p><a class="lien">https://haythembenjima.github.io/rapports/</a></p>
+    <p style="font-size:13px;color:#475569">Astuce : ajoutez la page à l'écran d'accueil pour l'ouvrir comme une vraie application.</p>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <p>🖥️ <b>Ordinateur Windows</b></p>
+      <p>Téléchargez et installez :</p>
+      <p><a class="lien">github.com/haythembenjima/rapports/releases/latest</a></p>
+      <p style="font-size:13px;color:#475569">Fichier <b>Rapport-Inspection-Setup.exe</b>. Si Windows affiche un avertissement : « Informations complémentaires » → « Exécuter quand même ».</p>
+    </div>
+    <div class="card">
+      <p>📱 <b>Téléphone Android</b></p>
+      <p>Téléchargez le fichier <b>Rapport-Inspection.apk</b> le plus récent :</p>
+      <p><a class="lien">github.com/haythembenjima/rapports/releases</a></p>
+      <p style="font-size:13px;color:#475569">À l'installation, autorisez « Sources inconnues » si demandé.</p>
+    </div>
+  </div>
+
+  <h2><span class="n">2</span>Créer son compte inspecteur</h2>
+  <ol>
+    <li>Ouvrez l'application, puis allez dans <b>Espace inspecteur</b> (ou bouton <b>« Compte »</b>).</li>
+    <li>Saisissez votre <b>adresse e-mail</b> et un <b>mot de passe</b> (à vous, personnels).</li>
+    <li>Appuyez sur <b>« Créer un compte »</b> (la première fois seulement).</li>
+    <li>C'est fait : vous arrivez dans <b>votre</b> espace, avec une base vide et <b>votre code inspecteur</b> personnel.</li>
+  </ol>
+  <div class="astuce">🔑 Les fois suivantes, appuyez simplement sur <b>« Se connecter »</b> avec le même e-mail / mot de passe. Mot de passe oublié ? Bouton <b>« Réinitialiser le mot de passe »</b> (envoi par e-mail).</div>
+
+  <h2><span class="n">3</span>Collecter les fiches des enseignants</h2>
+  <ol>
+    <li>Dans l'espace inspecteur, ouvrez <b>« Accès enseignants »</b>.</li>
+    <li>Partagez le <b>lien</b> ou le <b>QR code</b> à vos enseignants (WhatsApp, e-mail, affichage…).</li>
+    <li>Chaque enseignant remplit sa fiche depuis son téléphone : elle arrive <b>directement dans votre base</b> (marquée par votre code).</li>
+    <li>Vous pouvez aussi créer/compléter une fiche vous-même, ou en importer plusieurs d'un coup (Excel/CSV/Word).</li>
+  </ol>
+
+  <h2><span class="n">4</span>Ce que vous pouvez faire</h2>
+  <div class="grid">
+    <div class="feat"><b>Fiches enseignants</b><br>Infos, emploi du temps, classes, évolution des notes.</div>
+    <div class="feat"><b>Import de fichiers</b><br>Remplir une fiche depuis un Word, PDF, photo (OCR) ou Excel ; import en lot.</div>
+    <div class="feat"><b>Rapports d'inspection</b><br>Rédaction, note /20, synthèse, export PDF / Word.</div>
+    <div class="feat"><b>Tournée GPS</b><br>Itinéraire vers le lycée, visites du jour selon l'horaire, lycées les plus proches.</div>
+    <div class="feat"><b>Suivi de visite</b><br>Statut « à visiter / faite », date prévue, remarques privées.</div>
+    <div class="feat"><b>Sauvegarde</b><br>Export de toute votre base en un fichier à conserver.</div>
+  </div>
+
+  <h2><span class="n">5</span>Bon à savoir</h2>
+  <ul>
+    <li><b>Vos données sont privées :</b> un autre inspecteur ne peut ni voir dans l'app, ni modifier, ni supprimer votre base. Vos rapports sont strictement personnels.</li>
+    <li><b>Synchronisation automatique :</b> vos fiches et rapports sont enregistrés en ligne ; vous les retrouvez sur tous vos appareils avec votre compte.</li>
+    <li><b>Mises à jour :</b> à l'ouverture, l'app propose la nouvelle version quand elle existe — il suffit d'accepter.</li>
+    <li><b>Hors ligne :</b> l'app fonctionne même sans connexion ; les données partent à la prochaine connexion.</li>
+  </ul>
+
+  <footer>
+    Application de rédaction des rapports d'évaluation d'inspection pédagogique (discipline Gestion).<br>
+    Besoin d'aide pour la première configuration ? Rapprochez-vous du collègue qui vous a transmis ce guide.
+  </footer>
+
+</div>
+</body>
+</html>

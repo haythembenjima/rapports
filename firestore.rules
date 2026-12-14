@@ -19,20 +19,46 @@ service cloud.firestore {
     }
 
     // ---- Fiches enseignants ----
-    // Créées et mises à jour par les enseignants (anonymes), gérées par les
-    // inspecteurs. La SUPPRESSION est réservée aux inspecteurs (empêche un
-    // visiteur anonyme d'effacer la base). Un enseignant ne peut pas modifier
-    // le « code » d'identité d'une fiche (anti-détournement).
-    // NOTE : la lecture reste ouverte aux utilisateurs connectés car
-    // l'enseignant retrouve sa fiche par code depuis un autre appareil et
-    // l'inspecteur liste ses fiches ; fermer la lecture demande des Cloud
-    // Functions (voir documentation du projet).
+    // Base PARTAGÉE mais cloisonnée par inspecteur : chaque fiche porte le champ
+    // « insp » = code de l'inspecteur propriétaire. Un inspecteur ne peut MODIFIER
+    // ou SUPPRIMER que les fiches de SA base (insp == son code). Les enseignants
+    // (anonymes) créent et mettent à jour leur propre fiche (code inchangé).
     match /artifacts/{appId}/public/data/enseignants/{fiche} {
+      // Référence et contenu du profil de l'inspecteur connecté (insp_<uid>).
+      function inspProfile() {
+        return /databases/$(database)/documents/artifacts/$(appId)/public/data/enseignants_config/$('insp_' + request.auth.uid);
+      }
+      function myInspCode() {
+        return get(inspProfile()).data.code;
+      }
+      // L'inspecteur « possède » la fiche si son code correspond au champ insp existant.
+      function ownsFiche() {
+        return isInspector()
+          && exists(inspProfile())
+          && resource.data.insp == myInspCode();
+      }
+      // Réclamer une fiche SANS propriétaire (legacy) : permis. Voler celle d'un
+      // autre inspecteur (insp déjà renseigné) : refusé.
+      function claimingUnowned() {
+        return isInspector()
+          && exists(inspProfile())
+          && request.resource.data.insp == myInspCode()
+          && (!('insp' in resource.data) || resource.data.insp == '' || resource.data.insp == null);
+      }
+      // Lecture ouverte aux connectés : l'enseignant retrouve sa fiche par code depuis
+      // n'importe quel appareil (session anonyme = uid différent) et l'inspecteur liste
+      // sa base côté application. Fermer la lecture PAR inspecteur demanderait des
+      // Cloud Functions (requête serveur + jeton) — cf. documentation du projet.
       allow read:   if signedIn();
       allow create: if signedIn();
-      allow update: if isInspector()
-                    || (signedIn() && request.resource.data.code == resource.data.code);
-      allow delete: if isInspector();
+      // Mise à jour : l'inspecteur propriétaire de la fiche, OU un enseignant (anonyme)
+      // qui ne change pas le « code » de sa fiche, OU un inspecteur qui réclame une
+      // fiche sans propriétaire. => un inspecteur ne peut pas toucher la base d'un autre.
+      allow update: if ownsFiche()
+                    || (signedIn() && !isInspector() && request.resource.data.code == resource.data.code)
+                    || claimingUnowned();
+      // Suppression : réservée à l'inspecteur propriétaire de la fiche.
+      allow delete: if ownsFiche();
     }
 
     // ---- Corbeille ----
@@ -42,7 +68,7 @@ service cloud.firestore {
       allow read, write: if isInspector();
     }
 
-    // ---- Profils inspecteurs (code d'accès + config EmailJS) ----
+    // ---- Profils inspecteurs (code d'accès + config EmailJS + positions GPS) ----
     // Lecture nécessaire aux enseignants pour l'envoi automatique du code par
     // e-mail (EmailJS s'exécute dans le navigateur de l'enseignant ; la clé
     // « publique » EmailJS est conçue pour être exposée côté client).
