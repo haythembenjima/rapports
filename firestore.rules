@@ -6,11 +6,19 @@ service cloud.firestore {
     function signedIn() {
       return request.auth != null;
     }
-    // Un inspecteur est connecté avec un compte e-mail (fournisseur non anonyme).
-    // Les enseignants utilisent une connexion anonyme.
+    // Les enseignants de Teacher database utilisent une connexion anonyme.
+    //
+    // MODIFIÉ pour l'Espace de collaboration : avant, toute personne connectée
+    // avec un e-mail était considérée comme inspecteur. Les enseignants de
+    // l'Espace de collaboration ont un compte e-mail : la liste des inspecteurs
+    // est donc maintenant donnée explicitement, par UID.
+    // Votre UID : console Firebase > Authentication > colonne « UID utilisateur ».
+    // Pour ajouter un inspecteur : ajoutez son UID entre apostrophes, après une virgule.
+    function inspecteurs() {
+      return ['RzvFqsXcDiYaEYDjTcJYBSJNTes2', 'uIGQCuM8j7ZDDe0PfXqhGiZH1dF3', 'ZRPm9JC6PSWJEFBWcGmZzAraReU2', 'fDBr3EFOSTTIrSFvFf2ciDX1bvK2', 'vMf2cFTnNAelqXRNM5PwGSBvYS32'];
+    }
     function isInspector() {
-      return request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      return request.auth != null && request.auth.uid in inspecteurs();
     }
 
     // ---- Rapports d'inspection : strictement privés à chaque inspecteur. ----
@@ -92,6 +100,293 @@ service cloud.firestore {
       allow read, delete: if request.auth != null && resource.data.ownerUid == request.auth.uid;
       allow create: if request.auth != null && request.resource.data.ownerUid == request.auth.uid;
       allow update: if request.auth != null && request.resource.data.ownerUid == request.auth.uid && (resource.data.ownerUid == request.auth.uid || !('ownerUid' in resource.data));
+    }
+
+    // =====================================================================
+    // ESPACE DE COLLABORATION (collections collab_…)
+    // Rien ici ne touche aux données de Teacher database.
+    // Chaque enseignant ne voit que son espace ; chaque inspecteur ne voit
+    // que ses circonscriptions, ses lycées et ses enseignants.
+    // =====================================================================
+    function chemin(col, id) { return /databases/$(database)/documents/$(col)/$(id); }
+    function profil(uid) { return get(chemin('collab_profils', uid)).data; }
+    function aUnProfil() { return exists(chemin('collab_profils', request.auth.uid)); }
+    function moi() { return profil(request.auth.uid); }
+    function monInsp() { return moi().inspecteur_id; }
+    function estValide() {
+      return signedIn() && aUnProfil() && moi().role == 'enseignant' && moi().statut == 'valide';
+    }
+    // inspecteur en activité, ou enseignant (même en attente) : peut lire la structure de son inspecteur
+    function lecteurStructure(insp) {
+      return signedIn() && aUnProfil() && insp == monInsp()
+        && (moi().role == 'enseignant' || isInspector());
+    }
+    function maCirc() { return get(chemin('collab_lycees', moi().lycee_id)).data.circ_id; }
+    function meConcerne(d) {
+      return d.cible_type == 'all'
+        || (d.cible_type == 'lycee' && d.cible_id == moi().lycee_id)
+        || (d.cible_type == 'circ' && d.cible_id == maCirc());
+    }
+    function champs() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function champsFiche() {
+      return ['nom', 'grade', 'specialite', 'date_entree', 'derniere_insp', 'note', 'tel',
+              'classes', 'obs', 'lycee_id', 'edt', 'edt_annee', 'maj', 'tdb_maj', 'tdb_attente', 'tdb_insp_suivi'];
+    }
+    // champs communs avec Teacher database, que l'inspecteur peut reprendre depuis la fiche
+    function champsTdb() {
+      return ['nom', 'tel', 'grade', 'date_entree', 'derniere_insp', 'note', 'edt', 'edt_annee', 'tdb_maj', 'tdb_attente'];
+    }
+    // ---- Transferts entre inspecteurs (enseignant, lycée, circonscription) ----
+    function transfert(id) { return get(chemin('collab_transferts', id)).data; }
+    // Transfert accepté par l'inspecteur connecté depuis moins de 7 jours : il peut reprendre ce qu'il couvre.
+    function transfertOk(id) {
+      return isInspector() && id is string && exists(chemin('collab_transferts', id))
+        && transfert(id).statut == 'accepte' && transfert(id).vers == request.auth.uid
+        && request.time < transfert(id).accepte_le + duration.value(7, 'd');
+    }
+
+    // ---- « Suis-je inspecteur ? » : lecture permise seulement à un inspecteur, sur son propre UID.
+    // (le document n'existe pas : c'est l'autorisation de le lire qui donne la réponse)
+    match /collab_inspecteurs/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid && isInspector();
+    }
+
+    // ---- Codes d'inscription : un document par code (l'identifiant EST le code). ----
+    // Lecture d'un code précis permise avant connexion (vérification à l'inscription) ;
+    // la liste des codes n'est jamais lisible.
+    match /collab_codes/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isInspector()
+        && request.resource.data.keys().hasOnly(['inspecteur_id'])
+        && request.resource.data.inspecteur_id == request.auth.uid
+        && code.size() >= 6 && code == code.upper();
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+    }
+
+    // ---- Profils (fiche de renseignement + emploi du temps) ----
+    match /collab_profils/{uid} {
+      allow read: if signedIn()
+        && (request.auth.uid == uid
+            || (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+            // annuaire : les inspecteurs voient la fiche de leurs collègues inspecteurs
+            || (isInspector() && resource.data.role == 'inspecteur'));
+
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.keys().hasOnly(['email', 'role', 'statut', 'inspecteur_id', 'code_utilise', 'nom', 'created_at'])
+        && request.resource.data.created_at == request.time
+        && (
+          (request.resource.data.role == 'inspecteur' && isInspector()
+            && request.resource.data.statut == 'valide'
+            && request.resource.data.inspecteur_id == uid)
+          ||
+          (request.resource.data.role == 'enseignant'
+            && request.resource.data.statut == 'en_attente'
+            && exists(chemin('collab_codes', request.resource.data.code_utilise))
+            && get(chemin('collab_codes', request.resource.data.code_utilise)).data.inspecteur_id
+               == request.resource.data.inspecteur_id)
+        );
+
+      allow update: if signedIn() && (
+          // l'enseignant (ou l'inspecteur) sur sa propre fiche
+          (request.auth.uid == uid && resource.data.role == 'enseignant' && champs().hasOnly(champsFiche()))
+          || (request.auth.uid == uid && resource.data.role == 'inspecteur' && isInspector()
+              && champs().hasOnly(champsFiche().concat(['code'])))
+          // l'inspecteur sur la fiche d'un de ses enseignants : statut et champs repris de Teacher database
+          || (isInspector() && resource.data.inspecteur_id == request.auth.uid
+              && resource.data.role == 'enseignant'
+              && champs().hasOnly(champsTdb().concat(['statut']))
+              && request.resource.data.statut in ['en_attente', 'valide', 'refuse'])
+          // le nouvel inspecteur reprend un enseignant après un transfert accepté
+          || (resource.data.role == 'enseignant'
+              && transfertOk(request.resource.data.get('transfert_id', null))
+              && uid in transfert(request.resource.data.transfert_id).profs
+              && resource.data.inspecteur_id == transfert(request.resource.data.transfert_id).de
+              && request.resource.data.inspecteur_id == request.auth.uid
+              && request.resource.data.insp_precedent == resource.data.inspecteur_id
+              && champs().hasOnly(['inspecteur_id', 'transfert_id', 'insp_precedent', 'lycee_id'])
+              && (request.resource.data.get('lycee_id', null) == resource.data.get('lycee_id', null)
+                  || (transfert(request.resource.data.transfert_id).type == 'enseignant'
+                      && request.resource.data.get('lycee_id', null) == null)))
+        );
+
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid
+        && resource.data.role == 'enseignant';
+    }
+
+    // ---- Circonscriptions et lycées ----
+    match /collab_circ/{id} {
+      // tous les inspecteurs voient les noms des circonscriptions (annuaire)
+      allow read: if lecteurStructure(resource.data.inspecteur_id) || isInspector();
+      allow create: if isInspector() && request.resource.data.inspecteur_id == request.auth.uid;
+      allow update: if (isInspector() && resource.data.inspecteur_id == request.auth.uid
+        && request.resource.data.inspecteur_id == request.auth.uid)
+        || (transfertOk(request.resource.data.get('transfert_id', null))
+            && transfert(request.resource.data.transfert_id).type == 'circ'
+            && transfert(request.resource.data.transfert_id).objet_id == id
+            && resource.data.inspecteur_id == transfert(request.resource.data.transfert_id).de
+            && request.resource.data.inspecteur_id == request.auth.uid
+            && champs().hasOnly(['inspecteur_id', 'transfert_id']));
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+    }
+    match /collab_lycees/{id} {
+      allow read: if lecteurStructure(resource.data.inspecteur_id);
+      allow create: if isInspector() && request.resource.data.inspecteur_id == request.auth.uid
+        && get(chemin('collab_circ', request.resource.data.circ_id)).data.inspecteur_id == request.auth.uid;
+      allow update: if (isInspector() && resource.data.inspecteur_id == request.auth.uid
+        && request.resource.data.inspecteur_id == request.auth.uid
+        && get(chemin('collab_circ', request.resource.data.circ_id)).data.inspecteur_id == request.auth.uid)
+        || (transfertOk(request.resource.data.get('transfert_id', null))
+            && resource.data.inspecteur_id == transfert(request.resource.data.transfert_id).de
+            && request.resource.data.inspecteur_id == request.auth.uid
+            && champs().hasOnly(['inspecteur_id', 'transfert_id', 'circ_id'])
+            && ((transfert(request.resource.data.transfert_id).type == 'lycee'
+                 && transfert(request.resource.data.transfert_id).objet_id == id
+                 && request.resource.data.circ_id == transfert(request.resource.data.transfert_id).circ_dest)
+                || (transfert(request.resource.data.transfert_id).type == 'circ'
+                    && resource.data.circ_id == transfert(request.resource.data.transfert_id).objet_id
+                    && request.resource.data.circ_id == resource.data.circ_id)));
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+    }
+
+    // ---- Annonces et dates limites : visibles des seuls enseignants concernés ----
+    match /collab_annonces/{id} {
+      allow read: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        || (estValide() && resource.data.inspecteur_id == monInsp() && meConcerne(resource.data));
+      allow create: if isInspector() && request.resource.data.inspecteur_id == request.auth.uid;
+      allow update: if isInspector() && resource.data.inspecteur_id == request.auth.uid
+        && request.resource.data.inspecteur_id == request.auth.uid;
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+    }
+    match /collab_echeances/{id} {
+      allow read: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        || (estValide() && resource.data.inspecteur_id == monInsp() && meConcerne(resource.data));
+      allow create: if isInspector() && request.resource.data.inspecteur_id == request.auth.uid;
+      allow update: if isInspector() && resource.data.inspecteur_id == request.auth.uid
+        && request.resource.data.inspecteur_id == request.auth.uid;
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+    }
+
+    // ---- Échanges et devoirs : l'enseignant et son inspecteur, personne d'autre ----
+    match /collab_items/{id} {
+      allow read: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        // l'inspecteur actuel de l'enseignant (après un transfert, il reprend tout l'historique)
+        || (isInspector() && profil(resource.data.prof_id).inspecteur_id == request.auth.uid)
+        || (estValide() && resource.data.prof_id == request.auth.uid);
+
+      allow create: if request.resource.data.created_at == request.time
+        && request.resource.data.lu == false
+        && request.resource.data.kind in ['msg', 'devoir']
+        && (
+          (estValide()
+            && request.resource.data.prof_id == request.auth.uid
+            && request.resource.data.de == 'prof'
+            && request.resource.data.inspecteur_id == monInsp()
+            && request.resource.data.statut == 'depose'
+            && (request.resource.data.get('fichier_path', null) == null
+                || request.resource.data.fichier_path.matches('collab/profs/' + request.auth.uid + '/.*')))
+          ||
+          (isInspector()
+            && request.resource.data.inspecteur_id == request.auth.uid
+            && request.resource.data.de == 'insp'
+            && request.resource.data.kind == 'msg'
+            && profil(request.resource.data.prof_id).inspecteur_id == request.auth.uid
+            && (request.resource.data.get('fichier_path', null) == null
+                || request.resource.data.fichier_path.matches('collab/profs/' + request.resource.data.prof_id + '/.*')))
+        );
+
+      allow update: if
+        (estValide() && resource.data.prof_id == request.auth.uid && champs().hasOnly(['lu']))
+        // rattacher l'historique au nouvel inspecteur après un transfert
+        || (isInspector() && profil(resource.data.prof_id).inspecteur_id == request.auth.uid
+            && request.resource.data.inspecteur_id == request.auth.uid && champs().hasOnly(['inspecteur_id']))
+        || (estValide() && resource.data.prof_id == request.auth.uid
+            && request.resource.data.inspecteur_id == monInsp() && champs().hasOnly(['inspecteur_id']))
+        || (isInspector() && resource.data.inspecteur_id == request.auth.uid
+            && champs().hasOnly(['lu', 'statut', 'remarque', 'avis_le']));
+
+      allow delete: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        || (estValide() && resource.data.prof_id == request.auth.uid && resource.data.de == 'prof'
+            && (resource.data.kind != 'devoir' || resource.data.statut != 'vu'));
+    }
+
+    // ---- Transferts : proposés par l'ancien inspecteur ou demandés par l'enseignant,
+    // acceptés (ou refusés) par le nouvel inspecteur. ----
+    match /collab_transferts/{id} {
+      allow read: if signedIn() && (
+        (isInspector() && (resource.data.de == request.auth.uid || resource.data.vers == request.auth.uid))
+        || (resource.data.initie_par == 'prof' && resource.data.objet_id == request.auth.uid));
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['type', 'objet_id', 'nom', 'de', 'vers', 'initie_par', 'statut', 'profs', 'emails', 'lycees', 'message', 'created_at'])
+        && request.resource.data.statut == 'propose'
+        && request.resource.data.created_at == request.time
+        && request.resource.data.vers in inspecteurs()
+        && request.resource.data.vers != request.resource.data.de
+        && request.resource.data.profs is list && request.resource.data.profs.size() <= 400
+        && request.resource.data.emails is list && request.resource.data.emails.size() <= 400
+        && (
+          (isInspector() && request.resource.data.initie_par == 'insp'
+            && request.resource.data.de == request.auth.uid
+            && ((request.resource.data.type == 'enseignant'
+                 && request.resource.data.profs == [request.resource.data.objet_id]
+                 && profil(request.resource.data.objet_id).inspecteur_id == request.auth.uid)
+              || (request.resource.data.type == 'lycee'
+                 && get(chemin('collab_lycees', request.resource.data.objet_id)).data.inspecteur_id == request.auth.uid)
+              || (request.resource.data.type == 'circ'
+                 && get(chemin('collab_circ', request.resource.data.objet_id)).data.inspecteur_id == request.auth.uid)))
+          ||
+          (aUnProfil() && moi().role == 'enseignant' && request.resource.data.initie_par == 'prof'
+            && request.resource.data.type == 'enseignant'
+            && request.resource.data.objet_id == request.auth.uid
+            && request.resource.data.profs == [request.auth.uid]
+            && request.resource.data.emails == [request.auth.token.email]
+            && request.resource.data.de == monInsp())
+        );
+
+      allow update: if signedIn() && (
+        // le destinataire accepte ou refuse
+        (isInspector() && resource.data.vers == request.auth.uid && resource.data.statut == 'propose'
+          && ((request.resource.data.statut == 'refuse' && champs().hasOnly(['statut']))
+              || (request.resource.data.statut == 'accepte'
+                  && request.resource.data.accepte_le == request.time
+                  && champs().hasOnly(['statut', 'accepte_le', 'circ_dest'])
+                  && (resource.data.type != 'lycee'
+                      || get(chemin('collab_circ', request.resource.data.circ_dest)).data.inspecteur_id == request.auth.uid))))
+        // l'auteur de la demande l'annule tant qu'elle n'est pas traitée
+        || (resource.data.statut == 'propose' && request.resource.data.statut == 'annule' && champs().hasOnly(['statut'])
+            && ((resource.data.initie_par == 'insp' && resource.data.de == request.auth.uid)
+                || (resource.data.initie_par == 'prof' && resource.data.objet_id == request.auth.uid)))
+        // suivi : Teacher database mise à jour par l'ancien inspecteur, reprise terminée par le nouveau
+        || (isInspector() && resource.data.de == request.auth.uid && resource.data.statut == 'accepte' && champs().hasOnly(['tdb_fait']))
+        || (isInspector() && resource.data.vers == request.auth.uid && resource.data.statut == 'accepte' && champs().hasOnly(['termine']))
+      );
+    }
+
+    // ---- Échanges entre inspecteurs : salle commune (canal « commun ») et conversations à deux ----
+    match /collab_insp_msgs/{id} {
+      allow read: if isInspector()
+        && (resource.data.canal == 'commun' || request.auth.uid in resource.data.participants);
+      allow create: if isInspector()
+        && request.resource.data.de == request.auth.uid
+        && request.resource.data.created_at == request.time
+        && request.resource.data.keys().hasOnly(['canal', 'participants', 'de', 'nom_de', 'titre', 'texte', 'fichier_path', 'fichier_nom', 'fichier_taille', 'lu', 'created_at'])
+        && request.resource.data.lu == false
+        && ((request.resource.data.canal == 'commun' && request.resource.data.participants == []
+             && (request.resource.data.get('fichier_path', null) == null
+                 || request.resource.data.fichier_path.matches('collab/inspecteurs/commun/' + request.auth.uid + '/.*')))
+            || (request.resource.data.participants.size() == 2
+                && request.auth.uid in request.resource.data.participants
+                && request.resource.data.participants[0] in inspecteurs()
+                && request.resource.data.participants[1] in inspecteurs()
+                && request.resource.data.participants[0] < request.resource.data.participants[1]
+                && request.resource.data.canal == request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
+                && (request.resource.data.get('fichier_path', null) == null
+                    || request.resource.data.fichier_path.matches('collab/inspecteurs/' + request.resource.data.canal + '/.*'))));
+      allow update: if isInspector() && request.auth.uid in resource.data.participants
+        && resource.data.de != request.auth.uid && champs().hasOnly(['lu']);
+      allow delete: if isInspector() && resource.data.de == request.auth.uid;
     }
   }
 }
