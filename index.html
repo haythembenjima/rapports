@@ -433,11 +433,12 @@
 
             <!-- PIED DE PAGE -->
             <div class="mt-4 flex justify-between items-end">
-                <div class="w-1/3"><p class="font-bold text-lg border-2 border-black p-2 inline-block">Note : <input type="number" step="0.01" min="0" max="20" id="final-score-display" class="w-20 text-center font-bold focus:outline-none bg-transparent" placeholder="--" oninput="window.onScoreManualEdit()"> / 20</p>
+                <div class="w-1/3"><p class="font-bold text-lg border-2 border-black p-2 inline-block">Note : <input type="number" step="0.01" min="0" max="20" id="final-score-display" class="w-20 text-center font-bold focus:outline-none bg-transparent" placeholder="--" oninput="window.onScoreManualEdit(); window.hideScoreCheck && window.hideScoreCheck()"> / 20</p>
                     <div class="no-print text-xs mt-1 flex items-center gap-2 font-sans">
                         <span id="score-mode" class="text-gray-400"><i class="fas fa-calculator"></i> Note calculée auto. — <span class="text-blue-600"><i class="fas fa-pen"></i> cliquez dans le champ pour la modifier</span></span>
                         <button type="button" onclick="window.resetAutoScore()" id="score-auto-btn" class="hidden text-blue-600 underline"><i class="fas fa-rotate-left"></i> recalculer</button>
                     </div>
+                    <div id="score-ai-check" class="no-print hidden text-xs mt-1 p-2 rounded border border-amber-300 bg-amber-50 text-amber-800 font-sans max-w-xs"></div>
                 </div>
                 <div class="w-1/3 text-center"><p>Fait à : <input type="text" id="footer-place-inspector" class="w-32 text-center border-b border-black focus:outline-none bg-transparent" value=""></p><p class="mt-1">le : <input type="text" id="footer-date-inspector" class="w-36 text-center focus:outline-none bg-transparent" value="     /     /       "></p><p class="font-bold mt-5">Signature de l'inspecteur (trice)</p></div>
                 <div class="w-1/3 text-right"><p>Lu et reçu copie conforme</p><p>Fait à : <input type="text" id="footer-place-teacher" class="w-32 text-center border-b border-black focus:outline-none bg-transparent" value=""></p><p class="mt-1">le : <input type="text" id="footer-date-teacher" class="w-36 text-center focus:outline-none bg-transparent" value="     /     /       "></p><p class="font-bold mt-5">Signature de l'enseignant(e)</p></div>
@@ -1409,6 +1410,7 @@
             const b = document.getElementById('score-auto-btn');
             if(m) { m.innerHTML = '<i class="fas fa-calculator"></i> Note calculée auto. — <span class="text-blue-600"><i class="fas fa-pen"></i> cliquez dans le champ pour la modifier</span>'; m.classList.replace('text-orange-600', 'text-gray-400'); }
             if(b) b.classList.add('hidden');
+            if(window.hideScoreCheck) window.hideScoreCheck();
             window.calculateScore();
             window.saveDraft();
         };
@@ -1723,11 +1725,71 @@ Globalement, les pratiques d'évaluation sont passables.`;
             let k = 0;
             gridData.forEach(c => c.items.forEach(it => {
                 const v = Number(scores[k++]);
-                if(v >= 0 && v <= 5){
+                const p = document.getElementById(`print-val-${it.id}`);
+                if(Number.isInteger(v) && v >= 0 && v <= 5){
                     const r = document.getElementById(`${it.id}-${v}`); if(r) r.checked = true;
-                    const p = document.getElementById(`print-val-${it.id}`); if(p) p.innerText = v;
+                    if(p) p.innerText = v;
+                } else {
+                    // Score absent ou hors échelle : on vide l'indicateur plutôt que garder une ancienne valeur
+                    document.querySelectorAll(`input[name="${it.id}"]`).forEach(r => { r.checked = false; });
+                    if(p) p.innerText = '-';
                 }
             }));
+        }
+
+        // Contrôle de cohérence entre la note /20 de l'IA et celle calculée depuis la grille.
+        // Tolérance 0,25 : le prompt demande une note arrondie à 0,5 près.
+        const AI_SCORE_TOLERANCE = 0.25;
+        let pendingAiNote = null;
+        function showScoreCheck(html) {
+            const box = document.getElementById('score-ai-check');
+            if(!box) return;
+            if(!html){ box.innerHTML = ''; box.classList.add('hidden'); return; }
+            box.innerHTML = html; box.classList.remove('hidden');
+        }
+        window.hideScoreCheck = function() { pendingAiNote = null; showScoreCheck(''); };
+        // L'inspecteur choisit malgré tout la note proposée par l'IA (passe en note manuelle)
+        window.adoptAiNote = function() {
+            if(pendingAiNote == null) return;
+            const sEl = document.getElementById('final-score-display');
+            if(sEl) sEl.value = pendingAiNote.toFixed(2);
+            window.onScoreManualEdit();
+            window.hideScoreCheck();
+            notify("Note de l'IA retenue (saisie manuelle). « recalculer » revient à la note de la grille.", "info", 6000);
+        };
+        function checkAiScore(aiNote, nbScores, ignored) {
+            window.hideScoreCheck();
+            const fmt = n => n.toFixed(2).replace('.', ',');
+            // Comptage des indicateurs réellement cochés dans la grille
+            let total = 0, count = 0;
+            gridData.forEach(c => c.items.forEach(it => {
+                const r = document.querySelector(`input[name="${it.id}"]:checked`);
+                if(r){ total += parseInt(r.value); count++; }
+            }));
+            const notes = [];
+            if(nbScores && nbScores !== 20) notes.push(`l'IA a renvoyé ${nbScores} scores au lieu de 20 : ils n'ont pas été reportés dans la grille`);
+            if(ignored) notes.push(`${ignored} score(s) hors échelle 0–5 ignoré(s)`);
+            if(count > 0 && count < 20) notes.push(`${20 - count} indicateur(s) non renseigné(s) : la note porte sur ${count}/20`);
+            if(count > 0){
+                // Note de la grille = référence, recalculée automatiquement
+                window.resetAutoScore();
+                const gridNote = (total / (count * 5)) * 20;
+                if(aiNote != null && Math.abs(aiNote - gridNote) > AI_SCORE_TOLERANCE){
+                    pendingAiNote = Math.max(0, Math.min(20, aiNote));
+                    notes.unshift(`<b>Écart de note :</b> l'IA propose ${fmt(aiNote)}/20, la grille donne ${fmt(gridNote)}/20. La note de la grille est conservée.`);
+                    notes.push(`<button type="button" class="underline text-blue-700" onclick="window.adoptAiNote()">Retenir ${fmt(pendingAiNote)}</button> · <button type="button" class="underline" onclick="window.hideScoreCheck()">Ignorer</button>`);
+                } else if(notes.length){
+                    notes.push(`<button type="button" class="underline" onclick="window.hideScoreCheck()">OK</button>`);
+                }
+            } else if(aiNote != null){
+                // Aucune grille exploitable : la note de l'IA est reportée mais signalée comme non vérifiée
+                const sEl = document.getElementById('final-score-display');
+                if(sEl) sEl.value = Math.max(0, Math.min(20, aiNote)).toFixed(2);
+                window.onScoreManualEdit();
+                notes.unshift(`<b>Note non vérifiée :</b> ${fmt(aiNote)}/20 proposée par l'IA sans grille de scores exploitable. Cochez les 20 indicateurs puis « recalculer ».`);
+                notes.push(`<button type="button" class="underline" onclick="window.hideScoreCheck()">OK</button>`);
+            }
+            if(notes.length) showScoreCheck('<i class="fas fa-triangle-exclamation"></i> ' + notes.join('<br>'));
         }
 
         // Applique la réponse IA (texte JSON) aux champs du rapport. Retourne true si OK.
@@ -1741,21 +1803,18 @@ Globalement, les pratiques d'évaluation sont passables.`;
                 if(t && obs[idx]){ t.value = String(obs[idx]); window.autoResize(t); }
             });
             if(data.synthese){ const sy = document.getElementById('global-comment'); if(sy){ sy.value = String(data.synthese); window.autoResize(sy); } }
-            // Note /20 proposée + scores par indicateur (affichage)
-            let note = null;
+            // Scores par indicateur, puis note /20.
+            // La note retenue est TOUJOURS celle calculée à partir de la grille affichée ;
+            // la note renvoyée par l'IA sert seulement de contrôle (écart signalé à l'inspecteur).
+            let ignored = 0;
             if(Array.isArray(data.scores) && data.scores.length === 20){
                 setIndicatorScoresDisplay(data.scores);
-                const tot = data.scores.reduce((a,b) => a + (Number(b)||0), 0);
-                note = (tot / (20*5)) * 20;
+                ignored = data.scores.filter(v => !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 5)).length;
             }
-            if(typeof data.note === 'number') note = data.note;
-            else if(data.note != null && !isNaN(parseFloat(data.note))) note = parseFloat(data.note);
-            if(note != null){
-                const sEl = document.getElementById('final-score-display');
-                if(sEl){ sEl.value = Math.max(0, Math.min(20, Number(note))).toFixed(2); }
-                if(window.onScoreManualEdit) window.onScoreManualEdit();   // verrouille la note proposée
-                if(window.calculateScore) window.calculateScore();          // met à jour le compteur d'indicateurs
-            }
+            let aiNote = null;
+            const rawNote = typeof data.note === 'string' ? data.note.replace(',', '.') : data.note;
+            if(rawNote != null && rawNote !== '' && Number.isFinite(Number(rawNote))) aiNote = Number(rawNote);
+            checkAiScore(aiNote, Array.isArray(data.scores) ? data.scores.length : 0, ignored);
             window.saveDraft();
             window.refreshMobileCards && window.refreshMobileCards();
             return !!(data.description || obs.length || data.synthese);
