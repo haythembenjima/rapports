@@ -1,0 +1,35 @@
+{
+  "name": "agent-redaction-inspection",
+  "productName": "Agent Redaction Inspection",
+  "version": "1.0.0",
+  "description": "Agent de rédaction des rapports d'inspection pédagogique (Gestion) : notes en photo, dictée ou texte, questions sur les manques, puis rédaction selon le modèle officiel.",
+  "author": "haythembenjima",
+  "license": "MIT",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "vendor": "node scripts/copy-vendor.mjs",
+    "start": "node scripts/copy-vendor.mjs && electron .",
+    "dist": "node scripts/copy-vendor.mjs && electron-builder --win nsis --publish never"
+  },
+  "dependencies": {
+    "@capacitor/filesystem": "^6.0.1",
+    "@capacitor/share": "^6.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^6.1.2",
+    "@capacitor/core": "^6.1.2",
+    "electron": "^31.7.6",
+    "electron-builder": "^24.13.3",
+    "esbuild": "^0.24.0"
+  },
+  "build": {
+    "appId": "com.inspection.agentredaction",
+    "productName": "Agent Redaction Inspection",
+    "files": ["index.html", "vendor/**/*", "electron/**/*"],
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis"], "icon": "electron/icon.png" },
+    "nsis": { "oneClick": false, "perMachine": false, "allowToChangeInstallationDirectory": true, "shortcutName": "Agent de rédaction" }
+  }
+}

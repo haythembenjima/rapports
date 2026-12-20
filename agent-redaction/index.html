@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f766e">
+    <title>Agent de rédaction — Rapports d'inspection</title>
+    <script src="vendor/tailwindcss-play.js"></script>
+    <script src="vendor/fontawesome-6.0.0-all.min.js"></script>
+    <script src="vendor/docx-9.0.2.umd.js"></script>
+    <style>
+        body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; }
+        textarea { resize: vertical; }
+        .step-dot { width: 1.75rem; height: 1.75rem; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8rem; }
+        .fld { width: 100%; border: 1px solid #cbd5e1; border-radius: .375rem; padding: .4rem .5rem; font-size: .9rem; background: #fff; }
+        .lbl { display: block; font-size: .78rem; font-weight: 600; color: #334155; margin-bottom: .15rem; }
+        .btn { border-radius: .5rem; padding: .55rem .9rem; font-weight: 700; font-size: .9rem; display: inline-flex; align-items: center; gap: .4rem; }
+        .card { background: #fff; border-radius: .75rem; box-shadow: 0 1px 3px rgba(0,0,0,.08); padding: 1rem; margin-bottom: 1rem; }
+    </style>
+</head>
+<body class="min-h-screen">
+<header class="bg-teal-700 text-white sticky top-0 z-30 shadow">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center gap-3">
+        <i class="fas fa-feather-pointed text-xl"></i>
+        <div class="flex-1">
+            <h1 class="font-bold leading-tight">Agent de rédaction</h1>
+            <p class="text-xs text-teal-100">Rapports d'inspection — Gestion · IA : <span id="prov-label">Gemini</span></p>
+        </div>
+        <button onclick="App.show('history')" class="text-white/90 hover:text-white" title="Rapports enregistrés"><i class="fas fa-folder-open text-lg"></i></button>
+        <button onclick="App.openSettings()" class="text-white/90 hover:text-white" title="Réglages"><i class="fas fa-gear text-lg"></i></button>
+    </div>
+</header>
+
+<div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 hidden max-w-sm w-[92%] text-sm text-white px-4 py-3 rounded-lg shadow-lg"></div>
+
+<main class="max-w-3xl mx-auto px-3 py-4">
+    <!-- Progression -->
+    <div id="steps" class="flex items-center justify-between mb-4 text-xs text-slate-600">
+        <div class="flex flex-col items-center gap-1"><span class="step-dot" data-step="notes">1</span>Notes</div>
+        <div class="flex-1 h-px bg-slate-300 mx-1"></div>
+        <div class="flex flex-col items-center gap-1"><span class="step-dot" data-step="questions">2</span>Questions</div>
+        <div class="flex-1 h-px bg-slate-300 mx-1"></div>
+        <div class="flex flex-col items-center gap-1"><span class="step-dot" data-step="report">3</span>Rapport</div>
+    </div>
+
+    <!-- ÉTAPE 1 : NOTES DE LA SÉANCE -->
+    <section id="view-notes">
+        <div class="card">
+            <h2 class="font-bold text-slate-800 mb-1"><i class="fas fa-pen-to-square text-teal-700"></i> Notes de la séance</h2>
+            <p class="text-sm text-slate-600 mb-3">Photographiez vos notes, dictez votre description, ou écrivez-la. Vous pouvez combiner les trois. L'agent lit tout, puis vous pose des questions sur ce qui manque avant de rédiger.</p>
+            <div class="flex flex-wrap gap-2 mb-3">
+                <button class="btn bg-teal-700 text-white" onclick="document.getElementById('in-camera').click()"><i class="fas fa-camera"></i> Photo</button>
+                <button class="btn bg-teal-700 text-white" onclick="document.getElementById('in-images').click()"><i class="fas fa-images"></i> Images</button>
+                <button id="btn-rec" class="btn bg-violet-700 text-white" onclick="App.toggleRecord()"><i class="fas fa-microphone"></i> Dicter</button>
+                <span id="rec-timer" class="hidden self-center font-mono text-violet-800">00:00</span>
+                <input type="file" id="in-camera" accept="image/*" capture="environment" class="hidden">
+                <input type="file" id="in-images" accept="image/*" multiple class="hidden">
+            </div>
+            <div id="thumbs" class="flex flex-wrap gap-2 mb-3"></div>
+            <label class="lbl" for="notes-text">Notes écrites ou transcription (modifiable)</label>
+            <textarea id="notes-text" rows="8" class="fld" placeholder="Ex. : 3e EG, 24 présents sur 30. Chapitre : le budget. Rappel des prérequis. Étude de cas en binômes, sans durée fixée… Entretien : l'enseignante reconnaît…"></textarea>
+            <p class="text-xs text-slate-500 mt-1">Astuce : le micro du clavier du téléphone fonctionne aussi dans ce champ.</p>
+        </div>
+
+        <details class="card" id="ident-box">
+            <summary class="font-bold text-slate-800 cursor-pointer"><i class="fas fa-id-card text-teal-700"></i> Identification <span class="text-xs font-normal text-slate-500">(facultatif : l'agent demandera ce qui manque)</span></summary>
+            <div class="grid grid-cols-2 gap-2 mt-3" id="ident-fields"></div>
+        </details>
+
+        <button id="btn-analyze" class="btn bg-teal-700 text-white w-full justify-center py-3 text-base" onclick="App.analyze()"><i class="fas fa-magnifying-glass"></i> Analyser les notes</button>
+        <button class="btn text-slate-600 w-full justify-center mt-2 text-sm" onclick="App.newReport()"><i class="fas fa-rotate-left"></i> Nouveau rapport (tout effacer)</button>
+    </section>
+
+    <!-- ÉTAPE 2 : QUESTIONS -->
+    <section id="view-questions" class="hidden">
+        <div class="card">
+            <h2 class="font-bold text-slate-800 mb-1"><i class="fas fa-clipboard-question text-teal-700"></i> Avant de rédiger</h2>
+            <p class="text-sm text-slate-600">Ces points manquent dans vos notes. Répondez en quelques mots. Cochez « Non observé » si le point n'a pas été vu : il ne sera ni noté ni commenté. Une question laissée vide est traitée de la même façon.</p>
+        </div>
+        <div id="q-ident-wrap" class="card hidden">
+            <p class="font-bold text-slate-700 mb-2">Identification</p>
+            <div id="q-ident" class="grid grid-cols-2 gap-2"></div>
+        </div>
+        <div class="card">
+            <p class="font-bold text-slate-700 mb-2">La séance</p>
+            <div id="q-list" class="space-y-3"></div>
+        </div>
+        <div class="flex gap-2">
+            <button class="btn bg-slate-200 text-slate-800" onclick="App.show('notes')"><i class="fas fa-arrow-left"></i> Notes</button>
+            <button id="btn-draft" class="btn bg-teal-700 text-white flex-1 justify-center" onclick="App.draft()"><i class="fas fa-wand-magic-sparkles"></i> Rédiger le rapport</button>
+        </div>
+    </section>
+
+    <!-- ÉTAPE 3 : RAPPORT -->
+    <section id="view-report" class="hidden">
+        <div class="card">
+            <div class="flex items-center gap-2 mb-2">
+                <h2 class="font-bold text-slate-800 flex-1"><i class="fas fa-file-lines text-teal-700"></i> Rapport</h2>
+                <span class="text-sm text-slate-700">Note : <input id="r-note" class="fld inline-block w-20 text-center font-bold" placeholder="—"> /20</span>
+            </div>
+            <p id="r-note-info" class="text-xs text-slate-500 mb-2"></p>
+            <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2 mb-3"><i class="fas fa-triangle-exclamation"></i> Relisez tout. Les passages « [à compléter] » attendent une information que vos notes ne donnaient pas.</p>
+            <label class="lbl">Description du déroulement de la leçon</label>
+            <textarea id="r-desc" rows="8" class="fld mb-3"></textarea>
+            <div id="r-grid"></div>
+            <label class="lbl mt-3">Synthèse des remarques et des recommandations</label>
+            <textarea id="r-synth" rows="12" class="fld"></textarea>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+            <button class="btn bg-sky-700 text-white justify-center" onclick="App.exportWord()"><i class="fas fa-file-word"></i> Word (.docx)</button>
+            <button class="btn bg-emerald-700 text-white justify-center" onclick="App.saveReport()"><i class="fas fa-floppy-disk"></i> Enregistrer</button>
+            <button class="btn bg-slate-200 text-slate-800 justify-center" onclick="App.show('questions')"><i class="fas fa-arrow-left"></i> Questions</button>
+            <button class="btn bg-slate-200 text-slate-800 justify-center" onclick="App.newReport()"><i class="fas fa-plus"></i> Nouveau</button>
+        </div>
+    </section>
+
+    <!-- HISTORIQUE -->
+    <section id="view-history" class="hidden">
+        <div class="card">
+            <div class="flex items-center mb-2"><h2 class="font-bold text-slate-800 flex-1"><i class="fas fa-folder-open text-teal-700"></i> Rapports enregistrés sur cet appareil</h2>
+                <button class="text-sm text-teal-700 underline" onclick="App.show(App.state.report ? 'report' : 'notes')">Retour</button></div>
+            <div id="hist-list" class="divide-y"></div>
+        </div>
+    </section>
+</main>
+
+<!-- RÉGLAGES -->
+<div id="settings" class="hidden fixed inset-0 z-40 bg-black/50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-5 max-h-[90vh] overflow-y-auto">
+        <h3 class="font-bold text-lg mb-3"><i class="fas fa-gear text-teal-700"></i> Réglages</h3>
+        <p class="lbl">IA utilisée</p>
+        <label class="flex items-start gap-2 text-sm mb-1"><input type="radio" name="prov" value="gemini" class="mt-1"><span><b>Gemini</b> (Google) : quota gratuit, comprend l'audio.</span></label>
+        <label class="flex items-start gap-2 text-sm mb-3"><input type="radio" name="prov" value="claude" class="mt-1"><span><b>Claude</b> (Anthropic) : payant à l'usage, avec un compte et du crédit prépayé. Pour la dictée, gardez aussi une clé Gemini (transcription) ou utilisez le micro du clavier.</span></label>
+        <label class="lbl">Clé Gemini <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-teal-700 underline font-normal">obtenir</a></label>
+        <input id="set-gemini" type="password" autocomplete="off" class="fld mb-2">
+        <label class="lbl">Clé Claude <a href="https://platform.claude.com" target="_blank" rel="noopener" class="text-teal-700 underline font-normal">obtenir</a></label>
+        <input id="set-claude" type="password" autocomplete="off" class="fld mb-3">
+        <p class="lbl">Valeurs par défaut des rapports</p>
+        <input id="set-inspector" class="fld mb-2" placeholder="Nom de l'inspecteur">
+        <input id="set-region" class="fld mb-2" placeholder="Commissariat régional (ex. Mahdia)">
+        <input id="set-year" class="fld mb-3" placeholder="Année scolaire (ex. 2026/2027)">
+        <p class="text-xs text-slate-500">Les clés restent sur cet appareil. Les notes, photos et enregistrements sont envoyés au fournisseur d'IA choisi pour être traités.</p>
+        <div class="flex justify-between items-center mt-4">
+            <button class="text-sm text-red-700 underline" onclick="App.clearKeys()">Effacer les clés</button>
+            <div class="flex gap-2">
+                <button class="btn bg-slate-200 text-slate-800" onclick="App.closeSettings()">Annuler</button>
+                <button class="btn bg-teal-700 text-white" onclick="App.saveSettings()">Enregistrer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+// ======================= MODÈLE OFFICIEL =======================
+const GRID = [
+    { cat: "Organisation du travail", items: ["Préparation de la leçon", "Tenue du cahier de textes de la classe", "Gestion des cahiers et des outils des apprenants (cahiers, portfolios, dossiers)", "Réalisation du programme"] },
+    { cat: "Maitrise des connaissances et de la didactique de la discipline", items: ["Maitrise de la langue d'enseignement", "Maitrise des connaissances et des compétences", "Maitrise de la didactique de la discipline"] },
+    { cat: "Ingénierie de l'apprentissage", items: ["Construction intégrative des apprentissages visant le développement des compétences de l'apprenant", "Mise en œuvre d'approches pédagogiques adéquates", "Scénarisation pédagogique", "Utilisation d'outils et de supports d'apprentissage"] },
+    { cat: "Gestion de la classe", items: ["Aménagement de l'espace d'apprentissage", "Utilisation de techniques d'animation adéquates", "Communication"] },
+    { cat: "Evaluation", items: ["Recours à différents types d'évaluation", "Mise en œuvre de dispositifs de remédiation et de consolidation", "Conformité des épreuves du contrôle continu (consistance, objectifs, dates de réalisation, fréquence…)"] },
+    { cat: "Parcours professionnel", items: ["Adhésion à la formation et à l'autoformation", "Initiative et innovation", "Analyse réflexive des pratiques"] }
+];
+const N_ITEMS = GRID.reduce((a, c) => a + c.items.length, 0); // 20
+
+// Champs d'identification (clé = nom dans le JSON de l'IA)
+const FIELDS = [
+    { k: 'year', label: "Année scolaire", def: 'year' },
+    { k: 'region', label: "Commissariat régional", def: 'region' },
+    { k: 'inspector', label: "Inspecteur", def: 'inspector' },
+    { k: 'nature', label: "Nature de la visite", options: ['Inspection', 'Accompagnement', 'Assistance'], ask: true },
+    { k: 'civility', label: "Civilité", options: ['M.', 'Mme', 'Mlle'], ask: true },
+    { k: 'teacher', label: "Nom de l'enseignant(e)", ask: true },
+    { k: 'grade', label: "Grade actuel" },
+    { k: 'establishment', label: "Établissement", ask: true },
+    { k: 'recruitment', label: "Date de recrutement" },
+    { k: 'lastVisit', label: "Dernière visite (date, note)" },
+    { k: 'date', label: "Date de la visite", ph: 'jj/mm/aaaa', ask: true },
+    { k: 'class', label: "Classe", ask: true },
+    { k: 'present', label: "Élèves présents", ask: true },
+    { k: 'total', label: "Élèves inscrits", ask: true },
+    { k: 'lesson', label: "Leçon", ask: true, wide: true }
+];
+
+// Exemple réel ANONYMISÉ (rapport 2026/27 de l'inspecteur) : sert de modèle de forme, jamais de faits.
+const EXEMPLE = {"description": "M. X est à l’étude du chapitre III « La gestion de la production » du programme officiel de gestion de la 4ème année Économie et Gestion selon le plan suivant : section 2 : « Le choix des quantités à fabriquer », activité proposée, composée de trois parties : la partie A (détermination algébrique et graphique des quantités optimales), traitée lors de la séance précédente ; la partie B (capacité de l’entreprise à réaliser des commandes) et la partie C (choix entre des commandes), objets de la séance\nL’enseignant entame la séance par un rappel des prérequis de la séance précédente, notamment la représentation graphique, qui sont réinvestis dans la résolution de l’activité.\nLe protocole suivi tout au long de la séance : pour chaque question, M. X répartit les élèves en groupes de travail, sans fixer de durée. Il circule entre les groupes, répond aux questions des élèves et leur fournit les réponses. Il désigne ensuite un élève d’un groupe pour transcrire sa réponse au tableau ; lorsque cette réponse est erronée, l’élève regagne sa place et un autre élève est désigné pour écrire la réponse exacte.\nAucun échange n’a lieu, ni entre l’enseignant et les élèves ni entre les élèves eux-mêmes, pour analyser l’erreur commise par leur camarade. Ce protocole se répète pour chaque question de l’activité.", "observations": ["- Aucune fiche pédagogique (séquence ou leçon) n’a été présentée. L’enseignant est invité à préparer ses séances (fiches pédagogiques, scénario précisant ses tâches et celles des élèves).\n- Le cahier de textes est à jour et bien tenu ; toutefois, sa forme est à améliorer : les séances et les mois doivent être séparés par un trait.\n- Les cahiers des élèves sont visés mais non contrôlés : ils comportent des fautes d’orthographe, des graphiques mal présentés et des synthèses à trous, alors que la synthèse doit être élaborée par les élèves eux-mêmes.\n- La progression dans l’exécution du programme est normale.\nGlobalement, l’organisation du travail est passable.", "La langue d’enseignement est simple et adaptée au niveau des élèves ; toutefois, l’enseignant doit soigner sa prononciation et l’accord du masculin et du féminin, et éviter l’amalgame entre l’arabe et le français.\nLes connaissances communiquées sont conformes au programme officiel.\nLe rappel des prérequis (représentation graphique) réinvestis dans l’activité constitue un point fort. Toutefois, la transposition didactique reste insuffisante : l’erreur n’est pas exploitée comme levier d’apprentissage et la construction du savoir est court-circuitée par l’anticipation des réponses.\nGlobalement, la maîtrise des connaissances est acceptable ; la maîtrise de la didactique de la discipline est passable.", "L’enseignant adopte une méthode active fondée sur le travail en groupes, ce qui constitue un atout. Toutefois, ce dispositif est mal exploité : aucune durée n’est fixée et l’enseignant, au lieu de guider les élèves, leur fournit les réponses, ce qui les prive d’autonomie et fait perdre au travail de groupe son efficacité dans la construction du savoir.\nAbsence de scénario pédagogique précisant les tâches de l’enseignant et celles des élèves, les consignes et la durée de chaque étape.\nLe tableau est partiellement exploité : un seul des deux tableaux de la salle est utilisé. Il est organisé en trois parties (plan, développement rédigé par les élèves, lexique), mais la partie lexique est pauvre (un seul terme sur toute la séance) et aucune synthèse partielle n’y figure.\nAbsence d’exploitation des TIC, qui pourraient servir à présenter les tableaux et graphiques afin de gagner du temps et améliorer l’apprentissage.\nGlobalement, l’ingénierie de l’apprentissage est passable : elle gagnerait à être renforcée par un scénario pédagogique et une meilleure exploitation du travail en groupes.", "L’aménagement de la salle est adapté au travail en groupes et permet de mettre en œuvre cette méthode avec fluidité ; l’enseignant circule entre les groupes et accompagne leur travail.\nLes techniques d’animation sont acceptables mais méritent d’être améliorées : fixer des consignes et une durée pour chaque tâche, faire présenter et confronter les productions des groupes.\nLa communication est réelle au sein des groupes, mais aucun échange n’est organisé en classe entière pour confronter les réponses et gérer les conflits socio-cognitifs.\nGlobalement, la gestion de la classe est acceptable.", "- Une évaluation diagnostique est menée en début de séance à travers le rappel des prérequis.\n- Aucune évaluation formative n’a été constatée : l’atteinte des objectifs n’est pas vérifiée après chaque partie de l’activité.\n- L’erreur n’est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse, ce qui prive la classe d’une occasion de remédiation.\n- Le devoir de contrôle est conforme au programme et respecte le principe de la difficulté croissante ; sa présentation reste à améliorer pour être plus lisible et plus claire pour les élèves.\nGlobalement, les pratiques d’évaluation sont passables.", "Lors de l’entretien, M. X s’est montré compréhensif et attentif. Il a identifié de lui-même ses principales insuffisances, notamment l’exploitation de l’erreur et l’évaluation formative comme facteurs essentiels de l’apprentissage, et reconnaît la nécessité de préparer ses fiches et un scénario précisant ses tâches et celles des élèves afin de valoriser le travail en groupes.\nGlobalement, l’analyse réflexive des pratiques est satisfaisante."], "synthese": "Après discussion, il est recommandé à M. X de :\nPréparer ses séances : planning, fiches pédagogiques et scénario précisant les tâches de l’enseignant et des élèves, les consignes et la durée de chaque étape.\nMieux exploiter le travail en groupes : fixer une durée, guider les élèves sans leur donner les réponses, faire présenter et confronter les productions des groupes.\nExploiter l’erreur : faire analyser la réponse erronée par l’élève et ses camarades avant de construire la réponse exacte.\nIntégrer des évaluations formatives après chaque partie de l’activité.\nÉlaborer la synthèse avec les élèves, l’inscrire au tableau et éviter les synthèses à trous.\nEnrichir la partie lexique, exploiter les deux tableaux de la salle et intégrer les TIC.\nContrôler régulièrement les cahiers des élèves (orthographe, présentation des graphiques).\nSoigner la forme du cahier de textes (séparation des séances et des mois) et la présentation des devoirs.\nSoigner la prononciation et l’accord du masculin et du féminin, et éviter l’amalgame entre l’arabe et le français.\nEn conclusion, M. X dispose d’atouts réels. Conscient de ses insuffisances, il a fait preuve d’une bonne capacité d’analyse réflexive. La mise en œuvre des recommandations, en particulier l’exploitation de l’erreur et l’autonomie réelle des groupes, donnera à son enseignement l’efficacité requise.\nNote : 11,50/20"};
+
+const STYLE = `STYLE ATTENDU (celui des rapports 2026/27 de l'inspecteur) :
+- Description du déroulement : situer la séance (« [M./Mme Nom] est à l'étude du chapitre … selon le plan suivant : … »), dire comment elle commence (rappel des prérequis ou non), puis « Le protocole suivi tout au long de la séance : » et décrire concrètement ce que font l'enseignant et les élèves (qui passe au tableau, ce qui se passe quand la réponse est fausse). Terminer par ce qui manque, dit comme un fait (« Aucun échange n'a lieu… »). Aucun jugement dans la description. Ne pas inventer de phases qui n'ont pas eu lieu.
+- Observations, un bloc par compétence : une ligne par constat, commençant par « - ». Un constat = un fait observé, puis si utile son effet sur l'apprentissage, puis si utile « L'enseignant(e) est invité(e) à … ». Un point fort peut précéder une réserve (« … constitue un atout. Toutefois, … »). Dernière ligne, sans tiret : « Globalement, [la compétence] est [n'est pas satisfaisante | passable | acceptable | satisfaisante]. »
+- Parcours professionnel : s'appuie sur l'entretien après la séance (ce que l'enseignant a reconnu, son attitude), jamais sur des suppositions.
+- Synthèse : commencer par « Après discussion, il est recommandé à [M./Mme Nom] de : », puis 6 à 11 recommandations à l'infinitif, une par ligne commençant par « - », précises, chacune rattachée à un constat (ordre : préparation, démarche, erreur et évaluation, synthèse, tableau et TIC, cahiers, langue). Finir par 2 ou 3 phrases : attitude pendant l'entretien, priorités ; si la note est basse ou s'il s'agit d'un accompagnement, ajouter « Une prochaine visite permettra d'apprécier la mise en œuvre de ces recommandations. »
+- Ton : factuel, sobre, précis (chiffres, durées, exemples tirés des notes). Pas de superlatifs ni de formules creuses (« optimiser la qualité de l'enseignement », « efficacité certaine », « recommandations qui lui sont prodiguées », « modifier autant que de besoin ses pratiques »), pas d'affirmation non observée.
+- Accorder tout le texte au genre de l'enseignant(e).`;
+
+// ======================= ÉTAT =======================
+const S = {
+    state: { notes: '', images: [], fields: {}, analysis: null, answers: {}, report: null },
+    load(){ try { const d = JSON.parse(localStorage.getItem('agent_draft') || 'null'); if(d) this.state = Object.assign(this.state, d); } catch(_) {} },
+    save(){ try { localStorage.setItem('agent_draft', JSON.stringify(this.state)); } catch(e) {
+        // Quota dépassé (photos) : on garde le reste sans les images.
+        try { localStorage.setItem('agent_draft', JSON.stringify(Object.assign({}, this.state, { images: [] }))); } catch(_) {} } }
+};
+
+// ======================= UTILITAIRES =======================
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let toastT = null;
+function toast(msg, type = 'info', ms = 4000){
+    const t = $('toast'); t.textContent = msg;
+    t.className = 'fixed bottom-4 left-1/2 -translate-x-1/2 z-50 max-w-sm w-[92%] text-sm text-white px-4 py-3 rounded-lg shadow-lg ' +
+        ({ error: 'bg-red-700', success: 'bg-emerald-700', warn: 'bg-amber-600' }[type] || 'bg-slate-800');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.add('hidden'), ms);
+}
+function parseJsonLoose(raw){
+    if(!raw) return null;
+    let s = String(raw).replace(/```json/gi, '').replace(/```/g, '').trim();
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    if(a >= 0 && b > a) s = s.slice(a, b + 1);
+    try { return JSON.parse(s); } catch(e) { return null; }
+}
+function busy(btn, on, label){
+    if(!btn) return;
+    if(on){ btn.dataset.old = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> ' + label; }
+    else { btn.disabled = false; if(btn.dataset.old) btn.innerHTML = btn.dataset.old; }
+}
+function fileToB64(f){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); }); }
+function blobToBase64(blob){ return fileToB64(blob); }
+function shrinkImageB64(b64, mime, maxSide = 2000){
+    return new Promise((res) => {
+        const img = new Image();
+        img.onload = () => {
+            const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+            const c = document.createElement('canvas');
+            c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            res({ data: c.toDataURL('image/jpeg', 0.85).split(',')[1], mime: 'image/jpeg' });
+        };
+        img.onerror = () => res({ data: b64, mime });
+        img.src = `data:${mime};base64,${b64}`;
+    });
+}
+
+// ======================= IA =======================
+const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
+const CLAUDE_MODEL = 'claude-opus-5-5';
+const provider = () => localStorage.getItem('agent_provider') === 'claude' ? 'claude' : 'gemini';
+const providerLabel = () => provider() === 'claude' ? 'Claude' : 'Gemini';
+function needKey(name){ App.openSettings(); throw new Error(`Ajoutez votre clé ${name} dans les réglages.`); }
+
+async function geminiREST(parts){
+    const key = localStorage.getItem('agent_gemini_key') || needKey('Gemini');
+    const restParts = parts.map(p => typeof p === 'string' ? { text: p } : { inline_data: { mime_type: p.mime, data: p.data } });
+    const body = JSON.stringify({ contents: [{ role: 'user', parts: restParts }], generationConfig: { temperature: 0.4 } });
+    let lastErr;
+    for(const model of GEMINI_MODELS){
+        try {
+            const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+                { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+            if(!r.ok){
+                let detail = ''; try { detail = (await r.json())?.error?.message || ''; } catch(_) {}
+                if(r.status === 400 && /api key not valid|api_key_invalid/i.test(detail)) throw new Error("Clé Gemini invalide : corrigez-la dans les réglages.");
+                if(r.status === 429){ lastErr = new Error("Quota Gemini dépassé. Réessayez plus tard."); continue; }
+                lastErr = new Error(`Gemini ${r.status}${detail ? ' : ' + detail.slice(0, 140) : ''}`); continue;
+            }
+            const j = await r.json();
+            const text = (j?.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('').trim();
+            if(text) return text;
+            lastErr = new Error("Réponse IA vide.");
+        } catch(e){ lastErr = e; if(/Clé Gemini/.test(e.message)) break; }
+    }
+    throw lastErr || new Error("Échec de l'IA.");
+}
+
+async function claudeREST(parts){
+    const key = localStorage.getItem('agent_claude_key') || needKey('Claude');
+    const media = [], texts = [];
+    for(const p of parts){
+        if(typeof p === 'string'){ texts.push({ type: 'text', text: p }); continue; }
+        if(!p.mime.startsWith('image/')) throw new Error("Claude ne lit pas ce type de fichier (" + p.mime + ").");
+        const im = await shrinkImageB64(p.data, p.mime);
+        media.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } });
+    }
+    let r;
+    try {
+        r = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01',
+                'anthropic-beta': 'server-side-fallback-2026-07-01',
+                'anthropic-dangerous-direct-browser-access': 'true'   // appel direct avec la clé personnelle de l'utilisateur
+            },
+            body: JSON.stringify({
+                model: CLAUDE_MODEL, max_tokens: 16000,
+                output_config: { effort: 'medium' },
+                fallbacks: 'default',
+                messages: [{ role: 'user', content: [...media, ...texts] }]
+            })
+        });
+    } catch(e){ throw new Error("Connexion à Claude impossible. Vérifiez Internet."); }
+    if(!r.ok){
+        let detail = ''; try { detail = (await r.json())?.error?.message || ''; } catch(_) {}
+        if(r.status === 401) throw new Error("Clé Claude invalide : corrigez-la dans les réglages.");
+        if(r.status === 400 && /credit balance/i.test(detail)) throw new Error("Crédit Claude épuisé : rechargez votre compte, ou passez sur Gemini dans les réglages.");
+        if(r.status === 429) throw new Error("Trop de demandes envoyées à Claude. Réessayez dans une minute.");
+        if(r.status >= 500) throw new Error("Claude est momentanément surchargé. Réessayez.");
+        throw new Error(`Claude ${r.status}${detail ? ' : ' + detail.slice(0, 160) : ''}`);
+    }
+    const j = await r.json();
+    if(j.stop_reason === 'refusal') throw new Error("Claude a refusé de traiter cette demande.");
+    const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+    if(!text) throw new Error("Réponse IA vide.");
+    return text;
+}
+const ai = parts => provider() === 'claude' ? claudeREST(parts) : geminiREST(parts);
+
+// ======================= PROMPTS =======================
+function gridList(){ let k = 0; return GRID.map((c, i) => `${i + 1}. ${c.cat} : ` + c.items.map(it => `[${k++}] ${it}`).join(' ; ')).join('\n'); }
+
+function analysisPrompt(){
+    return `Tu assistes un(e) inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). On te fournit ses NOTES d'une visite : photos de notes manuscrites et/ou texte (transcription orale ou notes tapées), en arabe et/ou en français.
+Ta tâche ici n'est PAS de rédiger le rapport. Tu dois :
+1) transcrire fidèlement ce qui est écrit sur les photos ;
+2) relever les faits, classés par rubrique, en phrases courtes, sans interprétation ni jugement ajouté ;
+3) lister les questions à poser à l'inspecteur sur ce qui MANQUE pour rédiger un rapport conforme au modèle officiel.
+
+Grille officielle (6 compétences, 20 composantes numérotées de 0 à 19) :
+${gridList()}
+
+Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) :
+{
+  "transcription": "texte lu sur les photos, fidèlement ; '' s'il n'y a pas de photo",
+  "fields": { "nature": "Inspection|Accompagnement|Assistance", "civility": "M.|Mme|Mlle", "teacher": "", "grade": "", "establishment": "", "date": "jj/mm/aaaa", "class": "", "present": "", "total": "", "lesson": "" },
+  "faits": {
+    "deroulement": ["faits sur le déroulement, dans l'ordre (chapitre et plan, entrée en séance, activités, ce que font l'enseignant et les élèves, clôture)"],
+    "competences": [["faits pour la compétence 1"], ["… 2"], ["… 3"], ["… 4"], ["… 5"], ["… 6"]],
+    "entretien": ["ce qui a été dit lors de l'entretien après la séance"]
+  },
+  "questions": [ { "rubrique": "nom court", "question": "question précise, en français", "type": "texte|choix|nombre", "options": ["seulement pour type choix"] } ]
+}
+
+Règles :
+- N'invente rien. Ce qui n'est ni écrit ni dit n'apparaît pas dans "faits". Un passage illisible est noté « [illisible] ».
+- "fields" : seulement ce qui est explicite, sinon "".
+- "questions" : entre 3 et 12, les plus utiles d'abord. Une question seulement si la réponse change le rapport. Ne demande pas les champs d'identification : l'application les demande à part.
+- En priorité : l'entretien après la séance (s'il n'est pas décrit, demande ce qui a été dit et ce que l'enseignant a reconnu), les documents consultés (fiches de préparation, cahier de textes, répartition annuelle, cahiers des élèves, devoirs), l'évaluation pendant la séance et l'exploitation de l'erreur, la synthèse et la trace écrite, l'usage du tableau et des TIC, toute compétence sans aucun fait.
+- Questions concrètes, auxquelles on répond en quelques mots ; propose des "options" quand la réponse est fermée (ex. « À jour », « En retard », « Non consulté »).`;
+}
+
+function draftPrompt(){
+    return `Tu es inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). Rédige en FRANÇAIS le rapport d'évaluation du travail de l'enseignant(e), selon le modèle officiel, à partir UNIQUEMENT des éléments fournis plus bas (notes, faits relevés, réponses de l'inspecteur).
+
+Grille officielle (20 composantes, index 0 à 19) :
+${gridList()}
+
+${STYLE}
+
+EXEMPLE RÉEL (anonymisé) d'un rapport de cet inspecteur. Il montre la FORME, le ton et le niveau de précision attendus. N'en reprends AUCUN fait :
+${JSON.stringify(EXEMPLE)}
+
+Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) :
+{
+  "description": "description du déroulement, paragraphes séparés par \\n",
+  "observations": ["bloc compétence 1", "bloc 2", "bloc 3", "bloc 4", "bloc 5", "bloc 6"],
+  "scores": [20 valeurs dans l'ordre des index : entier 0 à 5 (0=néant, 1=insuffisant, 2=passable, 3=bien, 4=très bien, 5=excellent) ou null],
+  "synthese": "texte de la synthèse, lignes séparées par \\n"
+}
+
+Règles impératives :
+- N'invente aucun fait, aucun chiffre, aucune attitude. Ce qui manque et qui est indispensable à une phrase s'écrit « [à compléter] ».
+- Une composante sur laquelle rien n'est dit reçoit null (pas une note devinée). 0 signifie « constaté absent ». Les points marqués NON OBSERVÉ reçoivent null et ne sont pas commentés.
+- Une compétence entièrement sans constat : son bloc vaut « [à compléter] ».
+- Les réponses de l'inspecteur priment sur les notes en cas de contradiction.
+- Chaque recommandation de la synthèse renvoie à un constat des observations.
+- Les notes de la grille doivent être cohérentes avec le qualificatif « Globalement, … » de chaque bloc.`;
+}
+
+// ======================= ENREGISTREMENT AUDIO → TEXTE =======================
+async function audioBlobToWavBase64(blob, rate){
+            const ab = await blob.arrayBuffer();
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AC();
+            const decoded = await ctx.decodeAudioData(ab);
+            try { ctx.close(); } catch(_) {}
+            const dur = Math.min(decoded.duration, 300);
+            const frames = Math.max(1, Math.ceil(dur * rate));
+            const off = new OfflineAudioContext(1, frames, rate);
+            const src = off.createBufferSource(); src.buffer = decoded; src.connect(off.destination); src.start(0);
+            const rendered = await off.startRendering();
+            const pcm = rendered.getChannelData(0);
+            // Encodage WAV PCM 16 bits mono
+            const nSamples = pcm.length;
+            const buf = new ArrayBuffer(44 + nSamples * 2);
+            const dv = new DataView(buf);
+            const wr = (o, s) => { for(let i = 0; i < s.length; i++) dv.setUint8(o + i, s.charCodeAt(i)); };
+            wr(0, 'RIFF'); dv.setUint32(4, 36 + nSamples * 2, true); wr(8, 'WAVE'); wr(12, 'fmt ');
+            dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+            dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+            wr(36, 'data'); dv.setUint32(40, nSamples * 2, true);
+            let o = 44;
+            for(let i = 0; i < nSamples; i++){ let s = Math.max(-1, Math.min(1, pcm[i])); dv.setInt16(o, s < 0 ? s * 0x8000 : s * 0x7FFF, true); o += 2; }
+            // base64 depuis les octets
+            let bin = ''; const bytes = new Uint8Array(buf); const chunk = 0x8000;
+            for(let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            return btoa(bin);
+        }
+
+let rec = null, recChunks = [], recStream = null, recT0 = 0, recTimer = null;
+function setRec(on){
+    const b = $('btn-rec'), t = $('rec-timer');
+    b.innerHTML = on ? '<i class="fas fa-stop"></i> Arrêter' : '<i class="fas fa-microphone"></i> Dicter';
+    b.className = 'btn text-white ' + (on ? 'bg-red-600' : 'bg-violet-700');
+    t.classList.toggle('hidden', !on);
+}
+async function transcribe(blob){
+    if(!localStorage.getItem('agent_gemini_key')){
+        toast(provider() === 'claude'
+            ? "La transcription de l'audio passe par Gemini : ajoutez une clé Gemini dans les réglages, ou dictez avec le micro du clavier."
+            : "Ajoutez votre clé Gemini dans les réglages.", 'warn', 8000);
+        return;
+    }
+    let part;
+    try { part = { data: await audioBlobToWavBase64(blob, 16000), mime: 'audio/wav' }; }
+    catch(e){ part = { data: await blobToBase64(blob), mime: (blob.type || 'audio/webm').split(';')[0] }; }
+    const btn = $('btn-rec'); busy(btn, true, 'Transcription…');
+    try {
+        const tr = (await geminiREST(["Transcris fidèlement cet enregistrement (arabe et/ou français), sans résumer ni reformuler. Réponds uniquement par la transcription.", part])).trim();
+        const ta = $('notes-text');
+        ta.value = (ta.value.trim() ? ta.value.trim() + '\n\n' : '') + tr;
+        S.state.notes = ta.value; S.save();
+        toast("Transcription ajoutée aux notes.", 'success');
+    } catch(e){ toast("Transcription impossible : " + e.message, 'error', 8000); }
+    finally { busy(btn, false); }
+}
+
+// ======================= ÉCRANS =======================
+function fieldInput(f, prefix, value){
+    const id = prefix + f.k;
+    const inner = f.options
+        ? `<select id="${id}" class="fld"><option value="">—</option>${f.options.map(o => `<option${o === value ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : `<input id="${id}" class="fld" value="${esc(value || '')}" placeholder="${esc(f.ph || '')}">`;
+    return `<label class="${f.wide ? 'col-span-2' : ''}"><span class="lbl">${esc(f.label)}</span>${inner}</label>`;
+}
+function readIdent(prefix){
+    FIELDS.forEach(f => { const el = $(prefix + f.k); if(el && el.value.trim()) S.state.fields[f.k] = el.value.trim(); else if(el && prefix === 'f-') S.state.fields[f.k] = ''; });
+}
+function renderIdent(){
+    const d = { year: localStorage.getItem('agent_def_year') || '', region: localStorage.getItem('agent_def_region') || '', inspector: localStorage.getItem('agent_def_inspector') || '' };
+    FIELDS.forEach(f => { if(f.def && !S.state.fields[f.k]) S.state.fields[f.k] = d[f.def]; });
+    $('ident-fields').innerHTML = FIELDS.map(f => fieldInput(f, 'f-', S.state.fields[f.k])).join('');
+}
+function renderThumbs(){
+    $('thumbs').innerHTML = S.state.images.map((im, i) =>
+        `<div class="relative"><img src="data:${im.mime};base64,${im.data}" class="w-20 h-20 object-cover rounded border">
+         <button data-del="${i}" class="absolute -top-2 -right-2 bg-red-600 text-white rounded-full w-6 h-6 text-xs">✕</button></div>`).join('');
+    $('thumbs').querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => { S.state.images.splice(+b.dataset.del, 1); S.save(); renderThumbs(); }));
+}
+function renderQuestions(){
+    const a = S.state.analysis || { questions: [] };
+    const missing = FIELDS.filter(f => f.ask && !S.state.fields[f.k]);
+    $('q-ident-wrap').classList.toggle('hidden', !missing.length);
+    $('q-ident').innerHTML = missing.map(f => fieldInput(f, 'qf-', '')).join('');
+    $('q-list').innerHTML = (a.questions || []).map((q, i) => {
+        const ans = S.state.answers[i] || {};
+        let inner;
+        if(q.type === 'choix' && q.options?.length) inner = `<select id="q-${i}" class="fld"><option value="">—</option>${q.options.map(o => `<option${o === ans.v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+        else if(q.type === 'nombre') inner = `<input id="q-${i}" type="number" inputmode="numeric" class="fld" value="${esc(ans.v || '')}">`;
+        else inner = `<textarea id="q-${i}" rows="2" class="fld">${esc(ans.v || '')}</textarea>`;
+        return `<div class="border rounded-lg p-3 bg-slate-50">
+            ${q.rubrique ? `<p class="text-[11px] uppercase tracking-wide text-teal-700 font-bold">${esc(q.rubrique)}</p>` : ''}
+            <p class="text-sm font-semibold text-slate-800 mb-1">${esc(q.question)}</p>${inner}
+            <label class="text-xs text-slate-600 flex items-center gap-1 mt-1"><input type="checkbox" id="q-${i}-no"${ans.no ? ' checked' : ''}> Non observé / sans objet</label></div>`;
+    }).join('') || '<p class="text-sm text-slate-600">Aucune question : vos notes couvrent les rubriques du modèle.</p>';
+}
+function readAnswers(){
+    FIELDS.forEach(f => { const el = $('qf-' + f.k); if(el && el.value.trim()) S.state.fields[f.k] = el.value.trim(); });
+    (S.state.analysis?.questions || []).forEach((q, i) => {
+        S.state.answers[i] = { v: ($('q-' + i)?.value || '').trim(), no: !!$('q-' + i + '-no')?.checked };
+    });
+    S.save();
+}
+
+const QUALIF = ["néant", "insuffisant", "passable", "bien", "très bien", "excellent"];
+function computeNote(scores){
+    const vals = scores.filter(v => v !== null && v !== '' && !isNaN(v)).map(Number);
+    if(!vals.length) return { note: null, n: 0 };
+    return { note: vals.reduce((a, b) => a + b, 0) / (vals.length * 5) * 20, n: vals.length };
+}
+function renderReport(){
+    const r = S.state.report; if(!r) return;
+    $('r-desc').value = r.description || '';
+    $('r-synth').value = r.synthese || '';
+    let k = 0;
+    $('r-grid').innerHTML = GRID.map((c, ci) => {
+        const rows = c.items.map(it => {
+            const idx = k++; const v = r.scores[idx];
+            return `<div class="flex items-center gap-2 text-xs py-0.5"><span class="flex-1 text-slate-700">${esc(it)}</span>
+                <select data-score="${idx}" class="border rounded px-1 py-0.5 text-xs">
+                <option value=""${v === null || v === undefined ? ' selected' : ''}>non noté</option>
+                ${QUALIF.map((q, n) => `<option value="${n}"${v === n ? ' selected' : ''}>${n} · ${q}</option>`).join('')}</select></div>`;
+        }).join('');
+        return `<div class="border rounded-lg p-3 mb-3"><p class="font-bold text-sm text-teal-800 mb-1">${esc(c.cat)}</p>${rows}
+            <textarea data-obs="${ci}" rows="6" class="fld mt-2">${esc(r.observations[ci] || '')}</textarea></div>`;
+    }).join('');
+    $('r-grid').querySelectorAll('[data-score]').forEach(s => s.addEventListener('change', () => { syncReport(); updateNote(true); }));
+    $('r-grid').querySelectorAll('[data-obs]').forEach(t => t.addEventListener('input', syncReport));
+    if(r.note === undefined) updateNote(true); else { $('r-note').value = r.note ?? ''; updateNote(false); }
+}
+function syncReport(){
+    const r = S.state.report; if(!r) return;
+    r.description = $('r-desc').value; r.synthese = $('r-synth').value;
+    $('r-grid').querySelectorAll('[data-score]').forEach(s => { r.scores[+s.dataset.score] = s.value === '' ? null : Number(s.value); });
+    $('r-grid').querySelectorAll('[data-obs]').forEach(t => { r.observations[+t.dataset.obs] = t.value; });
+    r.note = $('r-note').value.trim();
+    S.save();
+}
+function updateNote(recalc){
+    const r = S.state.report; const { note, n } = computeNote(r.scores);
+    const accomp = /accompagnement/i.test(S.state.fields.nature || '');
+    if(recalc){
+        $('r-note').value = (accomp || note === null) ? '' : note.toFixed(2).replace('.', ',');
+        r.note = $('r-note').value;
+    }
+    $('r-note-info').textContent = (note === null ? "Aucune composante notée." : `Note calculée sur ${n} composante(s) notée(s) sur ${N_ITEMS} : ${note.toFixed(2).replace('.', ',')}/20.`)
+        + (accomp ? " Visite d'accompagnement : note laissée vide par défaut." : '');
+    S.save();
+}
+function renderHistory(){
+    const list = JSON.parse(localStorage.getItem('agent_reports') || '[]');
+    $('hist-list').innerHTML = list.length ? list.map((h, i) => `<div class="py-2 flex items-center gap-2">
+        <div class="flex-1"><p class="text-sm font-semibold">${esc((h.fields.civility || '') + ' ' + (h.fields.teacher || 'Sans nom'))}</p>
+        <p class="text-xs text-slate-500">${esc(h.fields.date || '')} · ${esc(h.fields.class || '')} · ${esc(h.fields.nature || '')}${h.report?.note ? ' · ' + esc(h.report.note) + '/20' : ''}</p></div>
+        <button data-open="${i}" class="text-teal-700 text-sm underline">Ouvrir</button>
+        <button data-word="${i}" class="text-sky-700" title="Word"><i class="fas fa-file-word"></i></button>
+        <button data-rm="${i}" class="text-red-700" title="Supprimer"><i class="fas fa-trash"></i></button></div>`).join('')
+        : '<p class="text-sm text-slate-500 py-2">Aucun rapport enregistré.</p>';
+    $('hist-list').querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => {
+        const h = list[+b.dataset.open]; S.state = Object.assign({ images: [], answers: {} }, JSON.parse(JSON.stringify(h))); S.state.histIndex = +b.dataset.open;
+        S.save(); renderIdent(); renderThumbs(); $('notes-text').value = S.state.notes || ''; renderQuestions(); renderReport(); App.show('report');
+    }));
+    $('hist-list').querySelectorAll('[data-word]').forEach(b => b.addEventListener('click', () => { const h = list[+b.dataset.word]; buildDocx(h.fields, h.report); }));
+    $('hist-list').querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => {
+        if(!window.confirm('Supprimer ce rapport de l\'appareil ?')) return;
+        list.splice(+b.dataset.rm, 1); localStorage.setItem('agent_reports', JSON.stringify(list)); renderHistory();
+    }));
+}
+
+// ======================= EXPORT WORD =======================
+async function saveBlobNative(blob, filename){
+            const b = nativeBridge();
+            if(!b || !b.Filesystem) return null;
+            const Filesystem = b.Filesystem, Directory = b.Directory || {}, Share = b.Share;
+            const data = await blobToBase64(blob);
+            // 1) Dossier public « Documents » (visible dans l'appli Fichiers → Documents, fiable sur Android récent).
+            try {
+                await Filesystem.writeFile({ path: filename, data, directory: Directory.Documents || 'DOCUMENTS', recursive: true });
+                return "Enregistré dans le dossier Documents du téléphone : " + filename;
+            } catch(e1) {}
+            // 2) Sinon, dossier public « Téléchargements » (fonctionne sur Android ≤ 10).
+            try {
+                await Filesystem.writeFile({ path: 'Download/' + filename, data, directory: Directory.ExternalStorage || 'EXTERNAL_STORAGE', recursive: true });
+                return "Enregistré dans Téléchargements : " + filename;
+            } catch(e2) {}
+            // 3) Dernier repli : cache + panneau de partage (« Enregistrer dans Fichiers / Téléchargements »).
+            try {
+                const w = await Filesystem.writeFile({ path: filename, data, directory: Directory.Cache || 'CACHE', recursive: true });
+                if(Share){
+                    try { await Share.share({ title: filename, files: [w.uri], dialogTitle: 'Enregistrer le rapport' }); return "Choisissez où enregistrer : " + filename; }
+                    catch(e){ try { await Share.share({ title: filename, url: w.uri }); return "Choisissez où enregistrer : " + filename; } catch(_) {} }
+                }
+                return "Fichier prêt : " + filename;
+            } catch(e3) {}
+            return false; // échec complet
+        }
+        async function saveBlob(blob, filename){
+            if(isNativeApp()){
+                const msg = await saveBlobNative(blob, filename);
+                if(msg) notify(msg, "success", 8000);
+                else notify("Échec de l'enregistrement du fichier.", "error", 6000);
+                return !!msg;
+            }
+            // Navigateur / PC : téléchargement standard
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = filename;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+            return true;
+        }
+function nativeBridge(){
+    if(window.__cap && window.__cap.isNative) return window.__cap;
+    if(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.Plugins)
+        return { isNative: true, Filesystem: window.Capacitor.Plugins.Filesystem, Share: window.Capacitor.Plugins.Share, Directory: { Documents: 'DOCUMENTS', ExternalStorage: 'EXTERNAL_STORAGE', Cache: 'CACHE' } };
+    return null;
+}
+function isNativeApp(){ const b = nativeBridge(); return !!(b && b.isNative); }
+const notify = toast;
+
+function buildDocx(F, R){
+    if(typeof docx === 'undefined'){ toast("Bibliothèque Word indisponible.", 'error'); return; }
+    const D = docx, FONT = "Times New Roman", SZ = 20;
+    const noBorder = { top: { style: D.BorderStyle.NONE }, bottom: { style: D.BorderStyle.NONE }, left: { style: D.BorderStyle.NONE }, right: { style: D.BorderStyle.NONE } };
+    const run = (text, bold = false) => new D.TextRun({ text: String(text ?? ''), bold, font: FONT, size: SZ });
+    const p = (children, align) => new D.Paragraph({ children: Array.isArray(children) ? children : [children], alignment: align, spacing: { after: 20, before: 20 } });
+    const pt = (text, bold = false, align) => p([run(text, bold)], align);
+    const ptm = (text, bold = false, align) => String(text || '').split(/\r?\n/).map(l => pt(l, bold, align));
+    const cell = (children, o = {}) => new D.TableCell({ children: Array.isArray(children) ? children : [children], columnSpan: o.colSpan, verticalMerge: o.vMerge, width: o.width, shading: o.shade ? { fill: o.shade } : undefined, verticalAlign: D.VerticalAlign.CENTER });
+    const W = n => ({ size: n, type: D.WidthType.PERCENTAGE });
+    const table = (rows, o = {}) => new D.Table({ rows, width: W(100), alignment: D.AlignmentType.CENTER, borders: o.noBorder ? noBorder : undefined, columnWidths: o.columnWidths });
+    const L = D.AlignmentType.LEFT, C = D.AlignmentType.CENTER, Rt = D.AlignmentType.RIGHT;
+
+    const header = table([new D.TableRow({ children: [
+        cell([pt("République Tunisienne", true, L), pt("Ministère de l'Éducation", true, L), pt("Inspection Générale de la Pédagogie de l'Éducation", true, L)], { width: W(55) }),
+        cell([pt("Année scolaire : " + (F.year || ''), true, L), pt("", false, L), pt("Commissariat Régional de l'Éducation de : " + (F.region || ''), true, L)], { width: W(45) })
+    ] })], { noBorder: true });
+    const title = table([new D.TableRow({ children: [
+        cell([pt("Rapport d'évaluation", true, C), pt("du travail de l'enseignant", true, C)], { width: W(58) }),
+        cell([p([run("L'inspecteur : ", true), run(F.inspector)]), p([run("Discipline : ", true), run("Gestion")])], { width: W(42) })
+    ] })]);
+    const nature = p([run("Nature de la visite : ", true), run(F.nature)], C);
+    const idt = table([new D.TableRow({ children: [
+        cell([p([run("Nom et prénom de l'enseignant(e) : ", true), run(((F.civility ? F.civility + ' ' : '') + (F.teacher || '')), true)]),
+              p([run("Grade actuel : ", true), run(F.grade)]), p([run("Établissement : ", true), run(F.establishment)]),
+              p([run("Date de recrutement : ", true), run(F.recruitment)]), p([run("Date de la dernière visite : ", true), run(F.lastVisit)])], { width: W(50) }),
+        cell([p([run("Date de la visite : ", true), run(F.date)]), p([run("Classe : ", true), run(F.class)]),
+              p([run("Nombre d'élèves : ", true), run((F.present || '…') + "/" + (F.total || '…') + " (présents/inscrits)")]),
+              p([run("Leçon : ", true), run(F.lesson)])], { width: W(50) })
+    ] })]);
+    const descr = table([new D.TableRow({ children: [cell([pt("Description du déroulement de la leçon", true), ...ptm(R.description)])] })]);
+    const gridRows = [new D.TableRow({ tableHeader: true, children: [
+        cell([pt("Compétences", true)], { shade: "D9D9D9" }), cell([pt("Composantes de la compétence", true)], { shade: "D9D9D9" }), cell([pt("Observations (arguments, propositions…)", true)], { shade: "D9D9D9" })] })];
+    GRID.forEach((c, ci) => c.items.forEach((it, i) => {
+        const ch = [];
+        ch.push(i === 0 ? cell([pt(c.cat, true)], { vMerge: D.VerticalMergeType.RESTART }) : cell([p([])], { vMerge: D.VerticalMergeType.CONTINUE }));
+        ch.push(cell([pt(it)]));
+        ch.push(i === 0 ? cell(ptm(R.observations[ci]), { vMerge: D.VerticalMergeType.RESTART }) : cell([p([])], { vMerge: D.VerticalMergeType.CONTINUE }));
+        gridRows.push(new D.TableRow({ children: ch }));
+    }));
+    const grid = table(gridRows, { columnWidths: [2400, 3000, 5400] });
+    const synth = table([new D.TableRow({ children: [cell([pt("Synthèse des remarques et des recommandations", true), ...ptm(R.synthese)])] })]);
+    const sig = table([new D.TableRow({ children: [
+        cell([p([run("Note : ", true), run((R.note || '……') + " / 20", true)])]),
+        cell([pt("Fait à : ……………   le : ……………", false, C), pt("Signature de l'inspecteur", true, C)]),
+        cell([pt("Lu et reçu copie conforme", false, Rt), pt("Fait à : ……………   le : ……………", false, Rt), pt("Signature de l'enseignant(e)", true, Rt)])
+    ] })], { noBorder: true });
+    const sp = () => new D.Paragraph({ children: [], spacing: { after: 80 } });
+    const doc = new D.Document({ styles: { default: { document: { run: { font: FONT, size: SZ } } } },
+        sections: [{ properties: { page: { margin: { top: 720, bottom: 720, left: 850, right: 850 } } },
+            children: [header, sp(), title, nature, sp(), idt, sp(), descr, sp(), grid, sp(), synth, sp(), sig] }] });
+    const name = `Rapport_${(F.teacher || 'enseignant').replace(/[^\w\-]+/g, '_')}${F.date ? '_' + F.date.replace(/[^\w\-]+/g, '_') : ''}.docx`;
+    D.Packer.toBlob(doc).then(b => saveBlob(b, name)).then(ok => { if(ok && !isNativeApp()) toast("Document Word généré.", 'success'); })
+        .catch(e => toast("Erreur Word : " + e.message, 'error'));
+}
+
+// ======================= ACTIONS =======================
+const App = {
+    get state(){ return S.state; },
+    show(v){
+        ['notes', 'questions', 'report', 'history'].forEach(x => $('view-' + x).classList.toggle('hidden', x !== v));
+        document.querySelectorAll('.step-dot').forEach(d => {
+            const order = ['notes', 'questions', 'report'], cur = order.indexOf(v), me = order.indexOf(d.dataset.step);
+            d.className = 'step-dot ' + (me === cur ? 'bg-teal-700 text-white' : me < cur ? 'bg-teal-200 text-teal-900' : 'bg-slate-200 text-slate-600');
+        });
+        if(v === 'history') renderHistory();
+        window.scrollTo(0, 0);
+    },
+    async analyze(){
+        readIdent('f-');
+        S.state.notes = $('notes-text').value.trim(); S.save();
+        if(!S.state.notes && !S.state.images.length){ toast("Ajoutez d'abord une photo, une dictée ou du texte.", 'warn'); return; }
+        const btn = $('btn-analyze'); busy(btn, true, 'Analyse en cours…');
+        try {
+            const parts = [analysisPrompt(), ...S.state.images.map(im => ({ data: im.data, mime: im.mime }))];
+            if(S.state.notes) parts.push(`Notes fournies (texte ou transcription) : "${S.state.notes.replace(/"/g, "'")}"`);
+            const data = parseJsonLoose(await ai(parts));
+            if(!data) throw new Error("Réponse IA illisible. Réessayez.");
+            Object.entries(data.fields || {}).forEach(([k, v]) => { if(v && String(v).trim() && !S.state.fields[k]) S.state.fields[k] = String(v).trim(); });
+            const qs = (Array.isArray(data.questions) ? data.questions : []).filter(q => q && String(q.question || '').trim()).slice(0, 12)
+                .map(q => ({ rubrique: String(q.rubrique || '').trim(), question: String(q.question).trim(),
+                             type: ['choix', 'nombre'].includes(q.type) ? q.type : 'texte',
+                             options: Array.isArray(q.options) ? q.options.map(String).filter(Boolean).slice(0, 6) : [] }));
+            S.state.analysis = { transcription: String(data.transcription || '').trim(), faits: data.faits || {}, questions: qs };
+            S.state.answers = {}; S.save();
+            renderIdent(); renderQuestions(); App.show('questions');
+        } catch(e){ toast("Erreur : " + e.message, 'error', 9000); }
+        finally { busy(btn, false); }
+    },
+    async draft(){
+        readAnswers();
+        const a = S.state.analysis || { questions: [], faits: {} };
+        const F = S.state.fields;
+        const ident = FIELDS.filter(f => F[f.k]).map(f => `${f.label} : ${F[f.k]}`).join(' ; ');
+        const answers = (a.questions || []).map((q, i) => {
+            const r = S.state.answers[i] || {};
+            const rep = r.no ? 'NON OBSERVÉ' : (r.v || 'sans réponse (traiter comme non observé)');
+            return `- [${q.rubrique || 'Général'}] ${q.question} → ${rep}`;
+        }).join('\n');
+        const input = `ÉLÉMENTS FOURNIS
+Identification : ${ident || '(rien)'}
+Nature de la visite : ${F.nature || 'non précisée'}
+
+Notes de l'inspecteur : "${(S.state.notes || '').replace(/"/g, "'")}"
+Texte lu sur les photos : "${(a.transcription || '').replace(/"/g, "'")}"
+
+Faits relevés (analyse préalable) :
+${JSON.stringify(a.faits || {})}
+
+Réponses de l'inspecteur aux questions complémentaires :
+${answers || '(aucune)'}`;
+        const btn = $('btn-draft'); busy(btn, true, 'Rédaction en cours…');
+        try {
+            const data = parseJsonLoose(await ai([draftPrompt(), input]));
+            if(!data || !data.description) throw new Error("Réponse IA illisible. Réessayez.");
+            const obs = Array.isArray(data.observations) ? data.observations.map(String) : [];
+            while(obs.length < GRID.length) obs.push('[à compléter]');
+            let scores = Array.isArray(data.scores) ? data.scores.slice(0, N_ITEMS) : [];
+            while(scores.length < N_ITEMS) scores.push(null);
+            scores = scores.map(v => (v === null || v === '' || isNaN(Number(v)) || Number(v) < 0 || Number(v) > 5) ? null : Math.round(Number(v)));
+            S.state.report = { description: String(data.description), observations: obs.slice(0, GRID.length), scores, synthese: String(data.synthese || '') };
+            S.save(); renderReport(); App.show('report');
+            toast("Rapport rédigé. Relisez-le avant de l'exporter.", 'success', 6000);
+        } catch(e){ toast("Erreur : " + e.message, 'error', 9000); }
+        finally { busy(btn, false); }
+    },
+    exportWord(){ syncReport(); buildDocx(S.state.fields, S.state.report); },
+    saveReport(){
+        syncReport();
+        const list = JSON.parse(localStorage.getItem('agent_reports') || '[]');
+        const rec = JSON.parse(JSON.stringify(Object.assign({}, S.state, { images: [] })));
+        rec.savedAt = new Date().toISOString();
+        if(S.state.histIndex != null && list[S.state.histIndex]) list[S.state.histIndex] = rec; else { list.unshift(rec); S.state.histIndex = 0; }
+        rec.histIndex = undefined;
+        try { localStorage.setItem('agent_reports', JSON.stringify(list)); S.save(); toast("Rapport enregistré sur l'appareil.", 'success'); }
+        catch(e){ toast("Mémoire de l'appareil pleine : exportez puis supprimez d'anciens rapports.", 'error', 8000); }
+    },
+    newReport(){
+        if((S.state.notes || S.state.report) && !window.confirm("Effacer le rapport en cours ? (Les rapports enregistrés sont conservés.)")) return;
+        S.state = { notes: '', images: [], fields: {}, analysis: null, answers: {}, report: null };
+        S.save(); $('notes-text').value = ''; renderIdent(); renderThumbs(); App.show('notes');
+    },
+    async toggleRecord(){
+        if(rec && rec.state === 'recording'){ rec.stop(); return; }
+        if(!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder){ toast("Enregistrement audio non disponible ici : utilisez le micro du clavier.", 'warn', 7000); return; }
+        try { recStream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+        catch(e){ toast("Micro refusé : autorisez-le dans les paramètres de l'appareil.", 'error', 7000); return; }
+        recChunks = [];
+        rec = new MediaRecorder(recStream);
+        rec.ondataavailable = e => { if(e.data && e.data.size) recChunks.push(e.data); };
+        rec.onstop = async () => {
+            clearInterval(recTimer); recStream.getTracks().forEach(t => t.stop()); setRec(false);
+            const blob = new Blob(recChunks, { type: rec.mimeType || 'audio/webm' });
+            if(blob.size) await transcribe(blob); else toast("Aucun son capté.", 'warn');
+        };
+        rec.start(); recT0 = Date.now(); setRec(true);
+        const tick = () => { const s = Math.floor((Date.now() - recT0) / 1000); $('rec-timer').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); if(s >= 300) rec.stop(); };
+        tick(); recTimer = setInterval(tick, 1000);
+    },
+    openSettings(){
+        document.querySelectorAll('input[name="prov"]').forEach(r => r.checked = r.value === provider());
+        $('set-gemini').value = ''; $('set-claude').value = '';
+        $('set-gemini').placeholder = localStorage.getItem('agent_gemini_key') ? 'Clé enregistrée (vide = la garder)' : 'Collez votre clé Gemini';
+        $('set-claude').placeholder = localStorage.getItem('agent_claude_key') ? 'Clé enregistrée (vide = la garder)' : 'Collez votre clé Claude';
+        $('set-inspector').value = localStorage.getItem('agent_def_inspector') || '';
+        $('set-region').value = localStorage.getItem('agent_def_region') || '';
+        $('set-year').value = localStorage.getItem('agent_def_year') || '';
+        $('settings').classList.remove('hidden');
+    },
+    closeSettings(){ $('settings').classList.add('hidden'); },
+    saveSettings(){
+        localStorage.setItem('agent_provider', document.querySelector('input[name="prov"]:checked')?.value || 'gemini');
+        const g = $('set-gemini').value.trim(), c = $('set-claude').value.trim();
+        if(g) localStorage.setItem('agent_gemini_key', g);
+        if(c) localStorage.setItem('agent_claude_key', c);
+        localStorage.setItem('agent_def_inspector', $('set-inspector').value.trim());
+        localStorage.setItem('agent_def_region', $('set-region').value.trim());
+        localStorage.setItem('agent_def_year', $('set-year').value.trim());
+        $('prov-label').textContent = providerLabel();
+        App.closeSettings(); renderIdent(); toast("Réglages enregistrés.", 'success');
+    },
+    clearKeys(){ localStorage.removeItem('agent_gemini_key'); localStorage.removeItem('agent_claude_key'); App.openSettings(); toast("Clés effacées de l'appareil.", 'info'); }
+};
+window.App = App;
+
+// ======================= DÉMARRAGE =======================
+async function addImages(files){
+    for(const f of files){
+        if(!/^image\//.test(f.type || 'image/jpeg')) continue;
+        const raw = await fileToB64(f);
+        const im = await shrinkImageB64(raw, f.type || 'image/jpeg', 2000);   // photos réduites : stockage et envoi plus légers
+        S.state.images.push(im);
+    }
+    S.save(); renderThumbs();
+}
+document.addEventListener('DOMContentLoaded', () => {
+    S.load();
+    $('prov-label').textContent = providerLabel();
+    $('notes-text').value = S.state.notes || '';
+    $('notes-text').addEventListener('input', () => { S.state.notes = $('notes-text').value; S.save(); });
+    $('r-desc').addEventListener('input', syncReport);
+    $('r-synth').addEventListener('input', syncReport);
+    $('r-note').addEventListener('input', syncReport);
+    ['in-camera', 'in-images'].forEach(id => $(id).addEventListener('change', e => { addImages([...e.target.files]); e.target.value = ''; }));
+    renderIdent(); renderThumbs();
+    $('ident-fields').addEventListener('change', () => { readIdent('f-'); S.save(); });
+    if(S.state.report){ renderQuestions(); renderReport(); App.show('report'); }
+    else if(S.state.analysis){ renderQuestions(); App.show('questions'); }
+    else App.show('notes');
+    if(!localStorage.getItem('agent_gemini_key') && !localStorage.getItem('agent_claude_key'))
+        setTimeout(() => { toast("Pour commencer, ajoutez une clé Gemini ou Claude dans les réglages.", 'info', 7000); App.openSettings(); }, 600);
+});
+})();
+</script>
+</body>
+</html>

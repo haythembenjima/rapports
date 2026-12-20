@@ -1,0 +1,58 @@
+name: Agent de rédaction — installateur Windows
+
+# Construit l'installateur .exe de l'app indépendante « Agent de rédaction » (agent-redaction/).
+# Publié en « prerelease » sur le même tag agent-v* que l'APK : la release « latest » de l'app
+# principale (utilisée par sa mise à jour automatique Windows) n'est pas touchée.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de la release (ex. agent-v1.0.0)"
+        required: true
+        default: "agent-v1.0.0"
+  push:
+    tags:
+      - 'agent-v*'
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    working-directory: agent-redaction
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install
+      - run: npm run dist
+      - name: Renomme l'installateur
+        shell: pwsh
+        run: Get-ChildItem dist/*.exe | Select-Object -First 1 | Copy-Item -Destination Agent-Redaction-Setup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: agent-redaction-windows
+          path: agent-redaction/Agent-Redaction-Setup.exe
+      - name: Attend la release créée par le build Android (même tag)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          for i in $(seq 1 40); do
+            gh api "repos/${{ github.repository }}/releases/tags/$TAG" >/dev/null 2>&1 && exit 0
+            sleep 30
+          done
+          echo "Release Android absente : elle sera créée ici."
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
+          name: Agent de rédaction ${{ github.event.inputs.tag || github.ref_name }}
+          files: agent-redaction/Agent-Redaction-Setup.exe
+          prerelease: true
