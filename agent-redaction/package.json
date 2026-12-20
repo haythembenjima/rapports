@@ -1,7 +1,7 @@
 {
   "name": "agent-redaction-inspection",
   "productName": "Agent Redaction Inspection",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Agent de rédaction des rapports d'inspection pédagogique (Gestion) : notes en photo, dictée ou texte, questions sur les manques, puis rédaction selon le modèle officiel.",
   "author": "haythembenjima",
   "license": "MIT",

@@ -8,6 +8,7 @@
     <script src="vendor/tailwindcss-play.js"></script>
     <script src="vendor/fontawesome-6.0.0-all.min.js"></script>
     <script src="vendor/docx-9.0.2.umd.js"></script>
+    <script src="vendor/fflate.min.js"></script>
     <style>
         body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #f1f5f9; }
         textarea { resize: vertical; }
@@ -139,6 +140,11 @@
         <input id="set-inspector" class="fld mb-2" placeholder="Nom de l'inspecteur">
         <input id="set-region" class="fld mb-2" placeholder="Commissariat régional (ex. Mahdia)">
         <input id="set-year" class="fld mb-3" placeholder="Année scolaire (ex. 2026/2027)">
+        <p class="lbl">Base de vos rapports (jargon)</p>
+        <p class="text-xs text-slate-500 mb-1">Importez vos rapports Word : l'agent reprend leur vocabulaire et leurs tournures (jamais leurs faits). Vos rapports enregistrés dans l'app s'y ajoutent automatiquement.</p>
+        <button class="btn bg-sky-700 text-white text-sm mb-1" onclick="document.getElementById('in-base').click()"><i class="fas fa-file-import"></i> Importer des .docx</button>
+        <input type="file" id="in-base" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple class="hidden">
+        <div id="base-list" class="mb-3 border rounded p-2 max-h-40 overflow-y-auto"></div>
         <p class="text-xs text-slate-500">Les clés restent sur cet appareil. Les notes, photos et enregistrements sont envoyés au fournisseur d'IA choisi pour être traités.</p>
         <div class="flex justify-between items-center mt-4">
             <button class="text-sm text-red-700 underline" onclick="App.clearKeys()">Effacer les clés</button>
@@ -186,6 +192,33 @@ const FIELDS = [
 
 // Exemple réel ANONYMISÉ (rapport 2026/27 de l'inspecteur) : sert de modèle de forme, jamais de faits.
 const EXEMPLE = {"description": "M. X est à l’étude du chapitre III « La gestion de la production » du programme officiel de gestion de la 4ème année Économie et Gestion selon le plan suivant : section 2 : « Le choix des quantités à fabriquer », activité proposée, composée de trois parties : la partie A (détermination algébrique et graphique des quantités optimales), traitée lors de la séance précédente ; la partie B (capacité de l’entreprise à réaliser des commandes) et la partie C (choix entre des commandes), objets de la séance\nL’enseignant entame la séance par un rappel des prérequis de la séance précédente, notamment la représentation graphique, qui sont réinvestis dans la résolution de l’activité.\nLe protocole suivi tout au long de la séance : pour chaque question, M. X répartit les élèves en groupes de travail, sans fixer de durée. Il circule entre les groupes, répond aux questions des élèves et leur fournit les réponses. Il désigne ensuite un élève d’un groupe pour transcrire sa réponse au tableau ; lorsque cette réponse est erronée, l’élève regagne sa place et un autre élève est désigné pour écrire la réponse exacte.\nAucun échange n’a lieu, ni entre l’enseignant et les élèves ni entre les élèves eux-mêmes, pour analyser l’erreur commise par leur camarade. Ce protocole se répète pour chaque question de l’activité.", "observations": ["- Aucune fiche pédagogique (séquence ou leçon) n’a été présentée. L’enseignant est invité à préparer ses séances (fiches pédagogiques, scénario précisant ses tâches et celles des élèves).\n- Le cahier de textes est à jour et bien tenu ; toutefois, sa forme est à améliorer : les séances et les mois doivent être séparés par un trait.\n- Les cahiers des élèves sont visés mais non contrôlés : ils comportent des fautes d’orthographe, des graphiques mal présentés et des synthèses à trous, alors que la synthèse doit être élaborée par les élèves eux-mêmes.\n- La progression dans l’exécution du programme est normale.\nGlobalement, l’organisation du travail est passable.", "La langue d’enseignement est simple et adaptée au niveau des élèves ; toutefois, l’enseignant doit soigner sa prononciation et l’accord du masculin et du féminin, et éviter l’amalgame entre l’arabe et le français.\nLes connaissances communiquées sont conformes au programme officiel.\nLe rappel des prérequis (représentation graphique) réinvestis dans l’activité constitue un point fort. Toutefois, la transposition didactique reste insuffisante : l’erreur n’est pas exploitée comme levier d’apprentissage et la construction du savoir est court-circuitée par l’anticipation des réponses.\nGlobalement, la maîtrise des connaissances est acceptable ; la maîtrise de la didactique de la discipline est passable.", "L’enseignant adopte une méthode active fondée sur le travail en groupes, ce qui constitue un atout. Toutefois, ce dispositif est mal exploité : aucune durée n’est fixée et l’enseignant, au lieu de guider les élèves, leur fournit les réponses, ce qui les prive d’autonomie et fait perdre au travail de groupe son efficacité dans la construction du savoir.\nAbsence de scénario pédagogique précisant les tâches de l’enseignant et celles des élèves, les consignes et la durée de chaque étape.\nLe tableau est partiellement exploité : un seul des deux tableaux de la salle est utilisé. Il est organisé en trois parties (plan, développement rédigé par les élèves, lexique), mais la partie lexique est pauvre (un seul terme sur toute la séance) et aucune synthèse partielle n’y figure.\nAbsence d’exploitation des TIC, qui pourraient servir à présenter les tableaux et graphiques afin de gagner du temps et améliorer l’apprentissage.\nGlobalement, l’ingénierie de l’apprentissage est passable : elle gagnerait à être renforcée par un scénario pédagogique et une meilleure exploitation du travail en groupes.", "L’aménagement de la salle est adapté au travail en groupes et permet de mettre en œuvre cette méthode avec fluidité ; l’enseignant circule entre les groupes et accompagne leur travail.\nLes techniques d’animation sont acceptables mais méritent d’être améliorées : fixer des consignes et une durée pour chaque tâche, faire présenter et confronter les productions des groupes.\nLa communication est réelle au sein des groupes, mais aucun échange n’est organisé en classe entière pour confronter les réponses et gérer les conflits socio-cognitifs.\nGlobalement, la gestion de la classe est acceptable.", "- Une évaluation diagnostique est menée en début de séance à travers le rappel des prérequis.\n- Aucune évaluation formative n’a été constatée : l’atteinte des objectifs n’est pas vérifiée après chaque partie de l’activité.\n- L’erreur n’est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse, ce qui prive la classe d’une occasion de remédiation.\n- Le devoir de contrôle est conforme au programme et respecte le principe de la difficulté croissante ; sa présentation reste à améliorer pour être plus lisible et plus claire pour les élèves.\nGlobalement, les pratiques d’évaluation sont passables.", "Lors de l’entretien, M. X s’est montré compréhensif et attentif. Il a identifié de lui-même ses principales insuffisances, notamment l’exploitation de l’erreur et l’évaluation formative comme facteurs essentiels de l’apprentissage, et reconnaît la nécessité de préparer ses fiches et un scénario précisant ses tâches et celles des élèves afin de valoriser le travail en groupes.\nGlobalement, l’analyse réflexive des pratiques est satisfaisante."], "synthese": "Après discussion, il est recommandé à M. X de :\nPréparer ses séances : planning, fiches pédagogiques et scénario précisant les tâches de l’enseignant et des élèves, les consignes et la durée de chaque étape.\nMieux exploiter le travail en groupes : fixer une durée, guider les élèves sans leur donner les réponses, faire présenter et confronter les productions des groupes.\nExploiter l’erreur : faire analyser la réponse erronée par l’élève et ses camarades avant de construire la réponse exacte.\nIntégrer des évaluations formatives après chaque partie de l’activité.\nÉlaborer la synthèse avec les élèves, l’inscrire au tableau et éviter les synthèses à trous.\nEnrichir la partie lexique, exploiter les deux tableaux de la salle et intégrer les TIC.\nContrôler régulièrement les cahiers des élèves (orthographe, présentation des graphiques).\nSoigner la forme du cahier de textes (séparation des séances et des mois) et la présentation des devoirs.\nSoigner la prononciation et l’accord du masculin et du féminin, et éviter l’amalgame entre l’arabe et le français.\nEn conclusion, M. X dispose d’atouts réels. Conscient de ses insuffisances, il a fait preuve d’une bonne capacité d’analyse réflexive. La mise en œuvre des recommandations, en particulier l’exploitation de l’erreur et l’autonomie réelle des groupes, donnera à son enseignement l’efficacité requise.\nNote : 11,50/20"};
+const EXEMPLE_ACCOMP = {"nature": "Accompagnement", "description": "Monsieur X est à l’étude du chapitre « La fonction d’approvisionnement » du programme de la 3ème année économie et gestion. Il a consacré la première heure à la correction d’une étude de cas de synthèse composée de trois exercices indépendants : exercice 1 « Les niveaux des stocks », exercice 2 « La gestion économique des stocks » et exercice 3 « La fiche de stock », en présence de 22 élèves sur un effectif de 33.\nL’enseignant entame la séance sans rappel ni vérification des prérequis ; il passe directement à la correction de l’étude de cas.\nLe protocole suivi tout au long de la séance : Monsieur X désigne un élève pour lire les questions, puis il en désigne un autre pour passer au tableau sans son travail personnel. Il dicte la réponse, recueillie collectivement auprès des autres élèves ; ces derniers prennent note au fur et à mesure, sans échange entre eux ni avec l’enseignant.\nLe même protocole se répète à la lettre pour les trois exercices. L’enseignant n’explique ni le comment ni le pourquoi des notions mobilisées (niveaux des stocks, gestion économique des stocks, fiche de stock).\nL’enseignant a consacré la deuxième heure à la correction du devoir de contrôle n°1 : il a corrigé tout seul au tableau les exercices 1 et 2, sans échange avec les élèves ni exploitation de leurs erreurs.", "observations": ["- Absence de préparation pédagogique : pas de fiches pédagogiques, pas de cours scientifique ni de planning. L’enseignant se contente d’une simple réponse manuscrite portée sur la copie de l’étude de cas. Il est invité à préparer ses séances (planning, fiches pédagogiques, cours scientifique, scénario, corrigé des activités).\n- Le cahier de textes est à jour mais non conforme, sur le plan de la forme, aux recommandations données.\n- Les cahiers des élèves ne sont pas contrôlés et comportent beaucoup de fautes, les réponses étant dictées par l’enseignant. Un contrôle régulier s’impose.\n- Malgré l’absence de planning, le rythme d’avancement du programme est dans les normes ; toutefois, l’enseignant n’applique pas les nouvelles consignes pédagogiques distribuées aux enseignants : il continue de suivre les recommandations de l’année 2021, où le programme avait été allégé. Il est invité à se conformer aux consignes en vigueur.\nGlobalement, les modalités d’organisation du travail ne sont pas satisfaisantes.", "L’enseignant utilise un langage simple et adapté aux élèves ; toutefois, un amalgame entre les deux langues est constaté ; de plus, le débit de parole est monotone.\nLa maîtrise des connaissances scientifiques n’est pas satisfaisante : l’enseignant se limite au calcul mécanique, sans approfondissement des notions ni explication de leur sens.\nLes supports utilisés ne sont pas actualisés : l’enseignant n’applique pas les taux de TVA en vigueur et les dates des exercices ne sont pas mises à jour.\nAbsence de maîtrise de la didactique de la discipline : les notions ne sont ni construites ni mises en relation avec les prérequis des élèves.\nGlobalement, la maîtrise des connaissances et de la didactique de la discipline n’est pas satisfaisante.", "Les objectifs de la séance ne sont ni clairs ni mesurables.\nLa démarche adoptée est transmissive : l’enseignant fait tout à la place des élèves, qui se contentent de recopier les réponses.\nAbsence de scénario pédagogique : les trois exercices sont corrigés selon le même protocole, sans mise en situation, sans phase de recherche ni synthèse.\n Le tableau est mal exploité : malgré l’existence de plusieurs tableaux dans la salle, l’enseignant n’en utilise qu’un seul ; absence des parties plan et lexique, écriture illisible, tableaux (de calcul) mal présentés et aucune utilisation des couleurs.\nAbsence d’exploitation des TIC.\nGlobalement, l’ingénierie de l’apprentissage n’est pas satisfaisante : elle nécessite d’être renforcée par la formulation d’objectifs clairs et mesurables, l’élaboration d’un scénario pédagogique et l’adoption d’une démarche active centrée sur l’élève.", "La disposition de la salle est acceptable : elle permet à l’enseignant de se déplacer sans obstacles, mais ces déplacements restent sans pertinence pédagogique (pas d’accompagnement ni de suivi du travail des élèves).\nAucune technique d’animation n’est mise en œuvre durant la séance.\nLa communication avec les élèves est quasi absente : aucun échange n’a été constaté au cours de la séance, ni entre les élèves ni entre les élèves et l’enseignant.\nGlobalement, la gestion de la classe n’est pas satisfaisante.", "- La séance observée n’a comporté aucune évaluation diagnostique : pas de rappel ni de vérification des prérequis.\n- Aucune évaluation formative n’a été menée : l’enseignant n’a pas vérifié l’atteinte des objectifs de la séance.\n- Aucune remédiation n’a été constatée, puisque l’enseignant n’exploite pas les erreurs des élèves.\n- Le devoir de contrôle n°1 n’est pas conforme aux consignes pédagogiques : il ne respecte pas le principe de la difficulté croissante et le cas ne comporte pas de fil conducteur. De plus, deux exercices ne font pas appel à la réflexion et ne préparent pas l’élève au traitement du cas. L’enseignant est invité à éviter les calculs mécaniques et à favoriser l’analyse et la prise de décision.\nGlobalement, les pratiques d’évaluation ne sont pas satisfaisantes.", "L’enseignant assiste aux séances de formation pédagogique, mais celles-ci n’ont pas de répercussion sur ses méthodes d’enseignement. Par conséquent, d’autres séances de formation s’avèrent nécessaires afin d’améliorer ses prestations sur les plans scientifique, didactique et pédagogique.\nAucune initiative ni innovation n’a été constatée. Lors de l’échange, l’enseignant s’est montré conscient de ses défaillances et a fait preuve d’une bonne réceptivité aux remarques formulées.\nGlobalement, le parcours professionnel est à renforcer par le réinvestissement effectif des acquis de la formation dans les pratiques de classe."], "synthese": "Compte tenu de ce qui précède et après discussion, il est recommandé à Monsieur X de :\nPréparer ses séances comme il se doit (planning, fiches pédagogiques, cours scientifique, scénario pédagogique, corrigé des activités).\nAppliquer les nouvelles consignes pédagogiques en vigueur et abandonner les recommandations de l’année 2021.\nExploiter les prérequis des élèves et les inviter à expliquer le comment et le pourquoi de chaque notion, au-delà du calcul mécanique.\nAdopter une démarche active : accorder un temps de travail avant le passage au tableau, favoriser les échanges entre élèves et exploiter leurs erreurs.\nIntégrer les évaluations diagnostiques et formatives ainsi que des dispositifs de remédiation pour réguler les apprentissages.\nConcevoir des devoirs en respectant le principe de la difficulté croissante, articulés autour d’un fil conducteur et privilégiant les questions de réflexion.\nAméliorer l’exploitation du tableau (plan, lexique, couleurs, lisibilité de l’écriture, présentation des tableaux, exploitation de tous les tableaux de la salle) et intégrer les TIC.\nActualiser les supports d’apprentissage et d’évaluation (taux de TVA en vigueur, dates des exercices).\nÉviter l’amalgame des deux langues et varier le débit de parole.\nContrôler régulièrement les cahiers des élèves et mettre le cahier de textes en conformité avec les recommandations de forme.\nRéinvestir les acquis des séances de formation dans ses pratiques de classe.\nEn conclusion, Monsieur X s’est montré conscient de ses défaillances et réceptif aux remarques formulées. Toutefois, des efforts importants restent à fournir pour améliorer ses pratiques pédagogiques, notamment en matière de préparation, de démarche active et d’évaluation. Une prochaine visite permettra d’apprécier la mise en œuvre de ces recommandations.\nNote : ……/20"};
+
+// Vocabulaire tiré des rapports 2026/27 de l'inspecteur (constats et recommandations réellement employés).
+const JARGON = `CONSTATS (formulations de l'inspecteur) :
+- l'erreur n'est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse
+- l'élève passe au tableau sans son travail personnel
+- l'enseignant, au lieu de guider les élèves, leur fournit les réponses
+- aucune durée n'est fixée (travail de groupe)
+- les cahiers sont visés mais non contrôlés
+- synthèses à trous, alors que la synthèse doit être élaborée par les élèves eux-mêmes
+- un seul des deux tableaux de la salle est utilisé ; partie lexique pauvre
+- l'enseignant n'explique ni le comment ni le pourquoi ; calcul mécanique
+- la vérification de la compréhension se limite à la question « avez-vous compris ? »
+- supports non actualisés (taux de TVA, dates des exercices)
+- le devoir ne respecte pas le principe de la difficulté croissante / n'a pas de fil conducteur / comporte des notions hors chapitre
+- amalgame entre l'arabe et le français ; débit de parole monotone ; voix peu audible
+- les objectifs de la séance ne sont ni clairs ni mesurables
+- la démarche adoptée est transmissive
+RECOMMANDATIONS (formulations de l'inspecteur) :
+- faire analyser la réponse erronée par l'élève et ses camarades avant de construire la réponse exacte
+- exiger le travail personnel des élèves avant le passage au tableau
+- fixer une durée et des consignes pour chaque tâche, faire présenter et confronter les productions des groupes
+- élaborer la synthèse avec les élèves, l'inscrire au tableau et éviter les synthèses à trous
+- actualiser les supports d'apprentissage et d'évaluation
+- concevoir des devoirs articulés autour d'un fil conducteur et limités aux notions du chapitre
+- intégrer des évaluations formatives après chaque partie de l'activité
+- préparer ses séances (planning, fiches pédagogiques, scénario précisant les tâches de l'enseignant et des élèves)`;
 
 const STYLE = `STYLE ATTENDU (celui des rapports 2026/27 de l'inspecteur) :
 - Description du déroulement : situer la séance (« [M./Mme Nom] est à l'étude du chapitre … selon le plan suivant : … »), dire comment elle commence (rappel des prérequis ou non), puis « Le protocole suivi tout au long de la séance : » et décrire concrètement ce que font l'enseignant et les élèves (qui passe au tableau, ce qui se passe quand la réponse est fausse). Terminer par ce qui manque, dit comme un fait (« Aucun échange n'a lieu… »). Aucun jugement dans la description. Ne pas inventer de phases qui n'ont pas eu lieu.
@@ -351,7 +384,8 @@ Règles :
 - Questions concrètes, auxquelles on répond en quelques mots ; propose des "options" quand la réponse est fermée (ex. « À jour », « En retard », « Non consulté »).`;
 }
 
-function draftPrompt(){
+function draftPrompt(nature){
+    const personal = personalExamples(nature);
     return `Tu es inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). Rédige en FRANÇAIS le rapport d'évaluation du travail de l'enseignant(e), selon le modèle officiel, à partir UNIQUEMENT des éléments fournis plus bas (notes, faits relevés, réponses de l'inspecteur).
 
 Grille officielle (20 composantes, index 0 à 19) :
@@ -359,8 +393,15 @@ ${gridList()}
 
 ${STYLE}
 
-EXEMPLE RÉEL (anonymisé) d'un rapport de cet inspecteur. Il montre la FORME, le ton et le niveau de précision attendus. N'en reprends AUCUN fait :
-${JSON.stringify(EXEMPLE)}
+EXEMPLES RÉELS (anonymisés) de rapports de cet inspecteur. Ils montrent la FORME, le ton, le jargon et le niveau de précision attendus. N'en reprends AUCUN fait :
+Inspection : ${JSON.stringify(EXEMPLE)}
+Accompagnement : ${JSON.stringify(EXEMPLE_ACCOMP)}
+
+${JARGON}
+${personal.length ? `
+AUTRES RAPPORTS DE L'INSPECTEUR (sa base personnelle) : reprends en priorité leurs tournures et leur vocabulaire, jamais leurs faits ni les noms qu'ils citent :
+${personal.map((x, i) => `--- Rapport ${i + 1} ---\n${x.text}`).join('\n')}
+` : ''}
 
 Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) :
 {
@@ -435,6 +476,54 @@ async function transcribe(blob){
         toast("Transcription ajoutée aux notes.", 'success');
     } catch(e){ toast("Transcription impossible : " + e.message, 'error', 8000); }
     finally { busy(btn, false); }
+}
+
+
+// ======================= BASE DE RAPPORTS (sur l'appareil) =======================
+// Rapports .docx importés par l'inspecteur + rapports enregistrés dans l'app : envoyés à l'IA
+// comme exemples de jargon et de forme (jamais de faits). Ils restent sur l'appareil.
+const BASE_MAX = 3, BASE_CHARS = 6000;
+function baseList(){ try { return JSON.parse(localStorage.getItem('agent_base') || '[]'); } catch(_) { return []; } }
+function docxToText(buf){
+    const files = fflate.unzipSync(new Uint8Array(buf), { filter: f => f.name === 'word/document.xml' });
+    const xml = fflate.strFromU8(files['word/document.xml'] || new Uint8Array());
+    const dec = t => t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+    const out = [];
+    xml.split(/<\/w:p>/).forEach(par => {
+        const t = dec(par.replace(/<w:tab\/>/g, ' ').replace(/<w:br\/>/g, '\n').replace(/<[^>]+>/g, '')).replace(/[ \t]+/g, ' ').trim();
+        if(t && out[out.length - 1] !== t) out.push(t);
+    });
+    return out.join('\n');
+}
+async function importBase(files){
+    const list = baseList(); let n = 0;
+    for(const f of files){
+        if(!/\.docx$/i.test(f.name)) continue;
+        try {
+            const text = docxToText(await f.arrayBuffer());
+            if(text.length > 200){ list.unshift({ name: f.name, text: text.slice(0, 20000), at: new Date().toISOString() }); n++; }
+        } catch(e){ toast("Lecture impossible : " + f.name, 'error'); }
+    }
+    try { localStorage.setItem('agent_base', JSON.stringify(list.slice(0, 30))); }
+    catch(e){ toast("Mémoire pleine : supprimez quelques rapports de la base.", 'error'); }
+    renderBase(); if(n) toast(n + " rapport(s) ajouté(s) à la base.", 'success');
+}
+function renderBase(){
+    const el = $('base-list'); if(!el) return;
+    const list = baseList();
+    el.innerHTML = list.length ? list.map((b, i) => `<div class="flex items-center gap-2 text-xs py-1"><i class="fas fa-file-word text-sky-700"></i><span class="flex-1 truncate">${esc(b.name)}</span><button data-brm="${i}" class="text-red-700"><i class="fas fa-xmark"></i></button></div>`).join('')
+        : '<p class="text-xs text-slate-500">Aucun rapport importé. Les deux exemples intégrés (anonymisés) sont utilisés.</p>';
+    el.querySelectorAll('[data-brm]').forEach(b => b.addEventListener('click', () => { const l = baseList(); l.splice(+b.dataset.brm, 1); localStorage.setItem('agent_base', JSON.stringify(l)); renderBase(); }));
+}
+// Choisit les exemples personnels : de préférence des rapports de même nature de visite.
+function personalExamples(nature){
+    const saved = JSON.parse(localStorage.getItem('agent_reports') || '[]').filter(h => h.report && h.report.synthese).map(h => ({
+        name: 'rapport enregistré', nature: h.fields?.nature || '',
+        text: `Description :\n${h.report.description}\n\nObservations :\n${GRID.map((c, i) => c.cat + ' :\n' + (h.report.observations[i] || '')).join('\n')}\n\nSynthèse :\n${h.report.synthese}` }));
+    const imported = baseList().map(b => ({ name: b.name, nature: /accompagnement/i.test(b.text) ? 'Accompagnement' : 'Inspection', text: b.text }));
+    const all = [...imported, ...saved];
+    const same = all.filter(x => nature && x.nature.toLowerCase() === nature.toLowerCase());
+    return [...same, ...all.filter(x => !same.includes(x))].slice(0, BASE_MAX).map(x => ({ name: x.name, text: x.text.slice(0, BASE_CHARS) }));
 }
 
 // ======================= ÉCRANS =======================
@@ -713,7 +802,7 @@ Réponses de l'inspecteur aux questions complémentaires :
 ${answers || '(aucune)'}`;
         const btn = $('btn-draft'); busy(btn, true, 'Rédaction en cours…');
         try {
-            const data = parseJsonLoose(await ai([draftPrompt(), input]));
+            const data = parseJsonLoose(await ai([draftPrompt(F.nature), input]));
             if(!data || !data.description) throw new Error("Réponse IA illisible. Réessayez.");
             const obs = Array.isArray(data.observations) ? data.observations.map(String) : [];
             while(obs.length < GRID.length) obs.push('[à compléter]');
@@ -767,6 +856,7 @@ ${answers || '(aucune)'}`;
         $('set-inspector').value = localStorage.getItem('agent_def_inspector') || '';
         $('set-region').value = localStorage.getItem('agent_def_region') || '';
         $('set-year').value = localStorage.getItem('agent_def_year') || '';
+        renderBase();
         $('settings').classList.remove('hidden');
     },
     closeSettings(){ $('settings').classList.add('hidden'); },
@@ -803,6 +893,7 @@ document.addEventListener('DOMContentLoaded', () => {
     $('r-desc').addEventListener('input', syncReport);
     $('r-synth').addEventListener('input', syncReport);
     $('r-note').addEventListener('input', syncReport);
+    $('in-base').addEventListener('change', e => { importBase([...e.target.files]); e.target.value = ''; });
     ['in-camera', 'in-images'].forEach(id => $(id).addEventListener('change', e => { addImages([...e.target.files]); e.target.value = ''; }));
     renderIdent(); renderThumbs();
     $('ident-fields').addEventListener('change', () => { readIdent('f-'); S.save(); });
