@@ -1,10 +1,10 @@
 # Rapport d'Inspection — Gestion
 
 [![Télécharger pour Windows](https://img.shields.io/badge/Télécharger-Windows%20(.exe)-1d4ed8?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/haythembenjima/rapports/releases/latest/download/Rapport-Inspection-Setup.exe)
-[![Télécharger pour Android](https://img.shields.io/badge/Télécharger-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/haythembenjima/rapports/releases/download/android-v1.31.1/Rapport-Inspection.apk)
+[![Télécharger pour Android](https://img.shields.io/badge/Télécharger-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/haythembenjima/rapports/releases/download/android-v1.32.1/Rapport-Inspection.apk)
 
 > **⬇️ Windows :** [**Installateur (.exe)**](https://github.com/haythembenjima/rapports/releases/latest/download/Rapport-Inspection-Setup.exe) — lien toujours à jour (dernière version).
-> **📱 Android :** [**Application (.apk)**](https://github.com/haythembenjima/rapports/releases/download/android-v1.31.1/Rapport-Inspection.apk) — installez puis autorisez les « sources inconnues ».
+> **📱 Android :** [**Application (.apk)**](https://github.com/haythembenjima/rapports/releases/download/android-v1.32.1/Rapport-Inspection.apk) — installez puis autorisez les « sources inconnues ».
 > &nbsp;·&nbsp; [Toutes les versions](https://github.com/haythembenjima/rapports/releases)
 
 Application de rédaction des rapports d'évaluation d'inspection pédagogique
@@ -120,6 +120,20 @@ avec le nombre d'élèves par classe (niveaux : 2ème ES, 3ème EG, 4ème EG, 8�
 - **Mise à jour automatique de la fiche après un rapport** : quand un rapport « préparé » depuis
   une fiche est enregistré, la fiche correspondante est mise à jour — **date de la dernière visite,
   note /20 et nom de l'inspecteur** — et la note est **ajoutée à l'historique** de l'enseignant.
+- **Création automatique de la fiche si l'enseignant n'en a pas** : si vous rédigez un rapport pour
+  un enseignant **absent de la base** (rapport non « préparé » depuis une fiche), l'enregistrement
+  **crée désormais sa fiche** dans **votre** base en y recopiant **tout ce que le rapport contient** :
+  **nom, grade, établissement** (et son **type** Lycée / Collège technique déduit du nom),
+  **commissariat (CRE), date de recrutement, année scolaire**, la **classe inspectée avec son
+  effectif** (d'où se déduisent le **niveau** et les statistiques « élèves par niveau »), et la
+  **1re visite** (note /20, date, inspecteur, historique). L'app **recherche d'abord un même nom**
+  (insensible aux accents/majuscules) pour **éviter les doublons** : si la fiche existe déjà, elle
+  est simplement mise à jour **sans écraser** ses données (emploi du temps, autres classes…).
+  *(Nécessite d'être connecté avec **votre compte** — bouton **Compte** —, le même que dans la base ;
+  en mode local/anonyme, l'app vous invite à vous connecter.)* La fiche créée apparaît comme
+  **« à compléter »** : l'enseignant (ou vous) y ajoutez l'emploi du temps, le téléphone, l'e-mail,
+  l'état civil… côté « Base des enseignants ». *(Le rapport ne contient pas la date de naissance,
+  le téléphone ni l'e-mail : ces champs restent à compléter.)*
 - **Évolution des notes** : chaque fiche conserve l'**historique des visites** (date, note,
   inspecteur) ; la fiche affiche la **progression** (ex. `12 → 14 → 15`) et la liste de l'espace
   inspecteur indique le nombre de visites.

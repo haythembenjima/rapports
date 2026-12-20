@@ -17,8 +17,21 @@ service cloud.firestore {
     function inspecteurs() {
       return ['RzvFqsXcDiYaEYDjTcJYBSJNTes2', 'uIGQCuM8j7ZDDe0PfXqhGiZH1dF3', 'ZRPm9JC6PSWJEFBWcGmZzAraReU2', 'fDBr3EFOSTTIrSFvFf2ciDX1bvK2', 'vMf2cFTnNAelqXRNM5PwGSBvYS32'];
     }
+    // Inspecteurs ajoutés depuis la plateforme par l'administrateur (page « Accès des inspecteurs ») :
+    // un document collab_acces/<UID> chacun. Ils n'ont pas besoin d'être dans la liste ci-dessus.
+    function estInspecteurUid(uid) {
+      return uid in inspecteurs()
+        || exists(/databases/$(database)/documents/collab_acces/$(uid));
+    }
     function isInspector() {
-      return request.auth != null && request.auth.uid in inspecteurs();
+      return request.auth != null && estInspecteurUid(request.auth.uid);
+    }
+    // L'administrateur de la plateforme : lui seul ajoute ou retire des inspecteurs depuis la plateforme.
+    function admins() {
+      return ['RzvFqsXcDiYaEYDjTcJYBSJNTes2'];
+    }
+    function isAdmin() {
+      return request.auth != null && request.auth.uid in admins();
     }
 
     // ---- Rapports d'inspection : strictement privés à chaque inspecteur. ----
@@ -129,12 +142,12 @@ service cloud.firestore {
     }
     function champs() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function champsFiche() {
-      return ['nom', 'grade', 'specialite', 'date_entree', 'derniere_insp', 'note', 'tel',
+      return ['nom', 'grade', 'specialite', 'date_entree', 'derniere_insp', 'note', 'historique_insp', 'tel',
               'classes', 'obs', 'lycee_id', 'edt', 'edt_annee', 'maj', 'tdb_maj', 'tdb_attente', 'tdb_insp_suivi'];
     }
     // champs communs avec Teacher database, que l'inspecteur peut reprendre depuis la fiche
     function champsTdb() {
-      return ['nom', 'tel', 'grade', 'date_entree', 'derniere_insp', 'note', 'edt', 'edt_annee', 'tdb_maj', 'tdb_attente'];
+      return ['nom', 'tel', 'grade', 'date_entree', 'derniere_insp', 'note', 'historique_insp', 'edt', 'edt_annee', 'tdb_maj', 'tdb_attente'];
     }
     // ---- Transferts entre inspecteurs (enseignant, lycée, circonscription) ----
     function transfert(id) { return get(chemin('collab_transferts', id)).data; }
@@ -149,6 +162,33 @@ service cloud.firestore {
     // (le document n'existe pas : c'est l'autorisation de le lire qui donne la réponse)
     match /collab_inspecteurs/{uid} {
       allow get: if signedIn() && request.auth.uid == uid && isInspector();
+    }
+
+    // ---- Accès des inspecteurs ajoutés depuis la plateforme : gérés par l'administrateur seul. ----
+    match /collab_acces/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['email', 'nom', 'ajoute_par', 'created_at'])
+        && request.resource.data.ajoute_par == request.auth.uid
+        && request.resource.data.created_at == request.time;
+      allow delete: if isAdmin();
+      allow update: if false;
+    }
+    // ---- Demandes d'accès inspecteur : un compte existant (Base, Rapports) sans fiche sur la plateforme. ----
+    match /collab_demandes_acces/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.auth.token.email != null
+        && request.resource.data.keys().hasOnly(['email', 'nom', 'created_at'])
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.nom is string && request.resource.data.nom.size() > 0 && request.resource.data.nom.size() <= 120
+        && request.resource.data.created_at == request.time
+        && !isInspector()
+        && !exists(chemin('collab_profils', uid));
+      allow delete: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow update: if false;
     }
 
     // ---- Codes d'inscription : un document par code (l'identifiant EST le code). ----
@@ -193,6 +233,9 @@ service cloud.firestore {
           (request.auth.uid == uid && resource.data.role == 'enseignant' && champs().hasOnly(champsFiche()))
           || (request.auth.uid == uid && resource.data.role == 'inspecteur' && isInspector()
               && champs().hasOnly(champsFiche().concat(['code'])))
+          // l'administrateur retire (ou rend) l'accès d'un inspecteur : la fiche passe à « retire » (hors annuaire)
+          || (isAdmin() && request.auth.uid != uid && resource.data.role == 'inspecteur'
+              && champs().hasOnly(['statut']) && request.resource.data.statut in ['valide', 'retire'])
           // l'inspecteur sur la fiche d'un de ses enseignants : statut et champs repris de Teacher database
           || (isInspector() && resource.data.inspecteur_id == request.auth.uid
               && resource.data.role == 'enseignant'
@@ -259,6 +302,63 @@ service cloud.firestore {
         && request.resource.data.inspecteur_id == request.auth.uid;
       allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
     }
+    // ---- Bibliothèque de ressources : des liens partagés par l'inspecteur avec ses enseignants. ----
+    // Mêmes destinataires qu'une annonce (tous, une circonscription, un lycée). Le lien doit être http(s).
+    function ressourceValide(d) {
+      return d.keys().hasOnly(['titre', 'lien', 'categorie', 'niveau', 'description', 'cible_type', 'cible_id', 'inspecteur_id', 'created_at'])
+        && d.inspecteur_id == request.auth.uid
+        && d.titre is string && d.titre.size() > 0 && d.titre.size() <= 200
+        && d.lien is string && d.lien.size() <= 500 && d.lien.matches('https?://[^ ]+')
+        && d.categorie in ['programme', 'devoir', 'reference', 'autre']
+        && (d.niveau == null || d.niveau in ['2ES', '3EG', '4EG', '8CT', '9CT'])
+        && (d.description == null || (d.description is string && d.description.size() <= 500))
+        && d.cible_type in ['all', 'circ', 'lycee'];
+    }
+    match /collab_ressources/{id} {
+      allow read: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        || (estValide() && resource.data.inspecteur_id == monInsp() && meConcerne(resource.data));
+      allow create: if isInspector() && ressourceValide(request.resource.data) && request.resource.data.created_at == request.time;
+      allow update: if isInspector() && resource.data.inspecteur_id == request.auth.uid && ressourceValide(request.resource.data);
+      allow delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+    }
+    // ---- Réunions et journées de formation : la réponse d'un enseignant (présent / absent). ----
+    // Un document par annonce et par enseignant : <annonce>_<UID>. L'enseignant ne répond qu'à une
+    // réunion de son inspecteur qui le concerne ; l'inspecteur lit les réponses à ses réunions.
+    function reunionPourMoi(aid) {
+      let a = get(chemin('collab_annonces', aid)).data;
+      return a.inspecteur_id == monInsp() && meConcerne(a) && a.get('rdv', null) != null;
+    }
+    // ---- Feuille de présence d'une réunion : relevée par l'inspecteur, lue par lui seul. ----
+    // Un document par réunion : collab_pointages/<annonce>, avec la liste des présents et des absents.
+    match /collab_pointages/{id} {
+      allow read, delete: if isInspector() && resource.data.inspecteur_id == request.auth.uid;
+      allow create, update: if isInspector()
+        && (resource == null || resource.data.inspecteur_id == request.auth.uid)
+        && request.resource.data.keys().hasOnly(['ann_id', 'inspecteur_id', 'presents', 'absents', 'maj'])
+        && request.resource.data.ann_id == id
+        && request.resource.data.inspecteur_id == request.auth.uid
+        && request.resource.data.presents is list && request.resource.data.presents.size() <= 1000
+        && request.resource.data.absents is list && request.resource.data.absents.size() <= 1000
+        && request.resource.data.maj == request.time
+        && get(chemin('collab_annonces', id)).data.inspecteur_id == request.auth.uid
+        && get(chemin('collab_annonces', id)).data.get('rdv', null) != null;
+    }
+    match /collab_presences/{id} {
+      allow read: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        || (signedIn() && resource.data.prof_id == request.auth.uid);
+      allow create, update: if estValide()
+        && id == request.resource.data.ann_id + '_' + request.auth.uid
+        && request.resource.data.keys().hasOnly(['ann_id', 'inspecteur_id', 'prof_id', 'reponse', 'motif', 'maj'])
+        && request.resource.data.prof_id == request.auth.uid
+        && request.resource.data.inspecteur_id == monInsp()
+        && request.resource.data.reponse in ['present', 'absent']
+        && (request.resource.data.motif == null
+            || (request.resource.data.motif is string && request.resource.data.motif.size() <= 200))
+        && request.resource.data.maj == request.time
+        && reunionPourMoi(request.resource.data.ann_id);
+      allow delete: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
+        || (signedIn() && resource.data.prof_id == request.auth.uid);
+    }
     match /collab_echeances/{id} {
       allow read: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
         || (estValide() && resource.data.inspecteur_id == monInsp() && meConcerne(resource.data));
@@ -304,46 +404,38 @@ service cloud.firestore {
         || (estValide() && resource.data.prof_id == request.auth.uid
             && request.resource.data.inspecteur_id == monInsp() && champs().hasOnly(['inspecteur_id']))
         || (isInspector() && resource.data.inspecteur_id == request.auth.uid
-            && champs().hasOnly(['lu', 'statut', 'remarque', 'avis_le']));
+            && champs().hasOnly(['lu', 'statut', 'remarque', 'avis_le', 'grille'])
+            && (request.resource.data.get('grille', null) == null
+                || (request.resource.data.grille is map && request.resource.data.grille.size() <= 12)));
 
       allow delete: if (isInspector() && resource.data.inspecteur_id == request.auth.uid)
         || (estValide() && resource.data.prof_id == request.auth.uid && resource.data.de == 'prof'
             && (resource.data.kind != 'devoir' || resource.data.statut != 'vu'));
     }
 
-    // ---- Transferts : proposés par l'ancien inspecteur ou demandés par l'enseignant,
-    // acceptés (ou refusés) par le nouvel inspecteur. ----
+    // ---- Transferts : proposés par l'ancien inspecteur, acceptés (ou refusés) par le nouveau.
+    // Un enseignant ne demande pas lui-même son transfert : il prévient son inspecteur. ----
     match /collab_transferts/{id} {
-      allow read: if signedIn() && (
-        (isInspector() && (resource.data.de == request.auth.uid || resource.data.vers == request.auth.uid))
-        || (resource.data.initie_par == 'prof' && resource.data.objet_id == request.auth.uid));
+      allow read: if signedIn() && isInspector()
+        && (resource.data.de == request.auth.uid || resource.data.vers == request.auth.uid);
 
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['type', 'objet_id', 'nom', 'de', 'vers', 'initie_par', 'statut', 'profs', 'emails', 'lycees', 'message', 'created_at'])
         && request.resource.data.statut == 'propose'
         && request.resource.data.created_at == request.time
-        && request.resource.data.vers in inspecteurs()
+        && estInspecteurUid(request.resource.data.vers)
         && request.resource.data.vers != request.resource.data.de
         && request.resource.data.profs is list && request.resource.data.profs.size() <= 400
         && request.resource.data.emails is list && request.resource.data.emails.size() <= 400
-        && (
-          (isInspector() && request.resource.data.initie_par == 'insp'
-            && request.resource.data.de == request.auth.uid
-            && ((request.resource.data.type == 'enseignant'
-                 && request.resource.data.profs == [request.resource.data.objet_id]
-                 && profil(request.resource.data.objet_id).inspecteur_id == request.auth.uid)
-              || (request.resource.data.type == 'lycee'
-                 && get(chemin('collab_lycees', request.resource.data.objet_id)).data.inspecteur_id == request.auth.uid)
-              || (request.resource.data.type == 'circ'
-                 && get(chemin('collab_circ', request.resource.data.objet_id)).data.inspecteur_id == request.auth.uid)))
-          ||
-          (aUnProfil() && moi().role == 'enseignant' && request.resource.data.initie_par == 'prof'
-            && request.resource.data.type == 'enseignant'
-            && request.resource.data.objet_id == request.auth.uid
-            && request.resource.data.profs == [request.auth.uid]
-            && request.resource.data.emails == [request.auth.token.email]
-            && request.resource.data.de == monInsp())
-        );
+        && isInspector() && request.resource.data.initie_par == 'insp'
+        && request.resource.data.de == request.auth.uid
+        && ((request.resource.data.type == 'enseignant'
+             && request.resource.data.profs == [request.resource.data.objet_id]
+             && profil(request.resource.data.objet_id).inspecteur_id == request.auth.uid)
+          || (request.resource.data.type == 'lycee'
+             && get(chemin('collab_lycees', request.resource.data.objet_id)).data.inspecteur_id == request.auth.uid)
+          || (request.resource.data.type == 'circ'
+             && get(chemin('collab_circ', request.resource.data.objet_id)).data.inspecteur_id == request.auth.uid));
 
       allow update: if signedIn() && (
         // le destinataire accepte ou refuse
@@ -354,10 +446,9 @@ service cloud.firestore {
                   && champs().hasOnly(['statut', 'accepte_le', 'circ_dest'])
                   && (resource.data.type != 'lycee'
                       || get(chemin('collab_circ', request.resource.data.circ_dest)).data.inspecteur_id == request.auth.uid))))
-        // l'auteur de la demande l'annule tant qu'elle n'est pas traitée
-        || (resource.data.statut == 'propose' && request.resource.data.statut == 'annule' && champs().hasOnly(['statut'])
-            && ((resource.data.initie_par == 'insp' && resource.data.de == request.auth.uid)
-                || (resource.data.initie_par == 'prof' && resource.data.objet_id == request.auth.uid)))
+        // l'inspecteur qui a proposé l'annule tant qu'elle n'est pas traitée
+        || (isInspector() && resource.data.statut == 'propose' && request.resource.data.statut == 'annule' && champs().hasOnly(['statut'])
+            && resource.data.de == request.auth.uid)
         // suivi : Teacher database mise à jour par l'ancien inspecteur, reprise terminée par le nouveau
         || (isInspector() && resource.data.de == request.auth.uid && resource.data.statut == 'accepte' && champs().hasOnly(['tdb_fait']))
         || (isInspector() && resource.data.vers == request.auth.uid && resource.data.statut == 'accepte' && champs().hasOnly(['termine']))
@@ -378,8 +469,8 @@ service cloud.firestore {
                  || request.resource.data.fichier_path.matches('collab/inspecteurs/commun/' + request.auth.uid + '/.*')))
             || (request.resource.data.participants.size() == 2
                 && request.auth.uid in request.resource.data.participants
-                && request.resource.data.participants[0] in inspecteurs()
-                && request.resource.data.participants[1] in inspecteurs()
+                && estInspecteurUid(request.resource.data.participants[0])
+                && estInspecteurUid(request.resource.data.participants[1])
                 && request.resource.data.participants[0] < request.resource.data.participants[1]
                 && request.resource.data.canal == request.resource.data.participants[0] + '_' + request.resource.data.participants[1]
                 && (request.resource.data.get('fichier_path', null) == null

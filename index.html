@@ -623,7 +623,7 @@
     <!-- MAIN LOGIC -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-        import { initializeFirestore, collection, addDoc, onSnapshot, query, deleteDoc, doc, getDoc, setDoc, updateDoc, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { initializeFirestore, collection, addDoc, onSnapshot, query, where, getDocs, deleteDoc, doc, getDoc, setDoc, updateDoc, Timestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
         import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, setPersistence, browserLocalPersistence, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         // (SDK Gemini retiré : l'IA passe désormais par un appel REST fetch, plus robuste en WebView.)
 
@@ -647,8 +647,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.32.0';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.32.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.33.0';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.33.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -1568,28 +1568,118 @@
         // Sert à mettre à jour la fiche (dernière visite, note, inspecteur) après enregistrement.
         let prefillFicheId = null;
 
-        // Met à jour la fiche enseignant dans la base après l'enregistrement d'un rapport :
-        // date de la dernière visite, note /20 et nom de l'inspecteur. Échec silencieux (le rapport prime).
-        async function updateFicheAfterReport() {
-            if(!prefillFicheId || !db || !currentUser) return;
+        // Après l'enregistrement d'un rapport, répercute la visite sur la « Base des enseignants » :
+        //  • si le rapport a été préparé depuis une fiche (prefillFicheId) → met à jour CETTE fiche ;
+        //  • sinon, dans la base de l'inspecteur connecté (compte e-mail) → retrouve la fiche de même
+        //    nom et la met à jour, ou en CRÉE une nouvelle (identité du rapport + 1re visite).
+        // Échec silencieux : la sauvegarde du rapport prime, on n'interrompt jamais.
+        const FICHES = () => collection(db, 'artifacts', appId, 'public', 'data', 'enseignants');
+        const ficheRef = id => doc(db, 'artifacts', appId, 'public', 'data', 'enseignants', id);
+        function foldName(s){ return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+        function genFicheCode(n = 6){
+            const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';   // identique à enseignants.html (sans 0/O/1/I/L)
+            let c = ''; const r = new Uint32Array(n); crypto.getRandomValues(r);
+            for(let i = 0; i < n; i++) c += A[r[i] % A.length];
+            return c;
+        }
+        function currentVisit(){
+            return {
+                date: document.getElementById('input-date').value || '',
+                note: (document.getElementById('final-score-display').value || '').trim(),
+                inspecteur: document.getElementById('input-inspector').value || ''
+            };
+        }
+        // Applique date de visite / note / inspecteur + historique (dédoublonné par date) à une fiche.
+        async function applyVisitToFiche(ref, v){
+            let history = [];
+            try { const s = await getDoc(ref); if(s.exists() && Array.isArray(s.data().notesHistory)) history = s.data().notesHistory.slice(); } catch(_) {}
+            const entry = { date: v.date, note: v.note, inspecteur: v.inspecteur, ts: Date.now() };
+            const i = v.date ? history.findIndex(h => h && h.date === v.date) : -1;
+            if(i >= 0) history[i] = entry; else history.push(entry);
+            await updateDoc(ref, { dateNote: v.date, derniereNote: v.note, inspecteur: v.inspecteur, notesHistory: history, updatedAt: Timestamp.now() });
+        }
+        // Lit (ou crée) le code personnel de l'inspecteur = clé de SA base (enseignants_config/insp_<uid>).
+        async function ensureInspectorCode(){
+            const ref = doc(db, 'artifacts', appId, 'public', 'data', 'enseignants_config', 'insp_' + currentUser.uid);
+            const s = await getDoc(ref);
+            if(s.exists() && s.data().code) return s.data().code;
+            const code = genFicheCode(12);
+            await setDoc(ref, { code, email: currentUser.email || '', ownerUid: currentUser.uid, createdAt: Timestamp.now() }, { merge: true });
+            return code;
+        }
+        let _ficheHintShown = false;
+        async function syncFicheAfterReport(){
+            if(!db || !currentUser) return;                 // mode local : rien à synchroniser
+            const v = currentVisit();
+            // Cas 1 : rapport préparé depuis une fiche précise → mise à jour de cette fiche.
+            if(prefillFicheId){
+                try {
+                    const ref = ficheRef(prefillFicheId);
+                    const s = await getDoc(ref);
+                    if(s.exists()){
+                        await applyVisitToFiche(ref, v);
+                        notify("Fiche enseignant mise à jour (dernière visite, note, inspecteur, historique).", "info", 6000);
+                        return;
+                    }
+                    prefillFicheId = null;   // la fiche a été supprimée → on bascule en recherche/création
+                } catch(e){ return; }        // autre erreur : le rapport prime, on n'insiste pas
+            }
+            // Cas 2 : pas de fiche liée → on travaille dans la base de l'inspecteur.
+            const nom = (document.getElementById('input-teacher').value || '').trim();
+            if(!nom) return;                 // sans nom d'enseignant, on ne crée rien
+            if(currentUser.isAnonymous || !currentUser.email){
+                if(!_ficheHintShown){
+                    _ficheHintShown = true;
+                    notify("Pour créer/mettre à jour automatiquement les fiches enseignants depuis vos rapports, connectez-vous avec votre compte (onglet « Base des enseignants » → Compte) — le même que dans la base.", "info", 9000);
+                }
+                return;
+            }
             try {
-                const ref = doc(db, 'artifacts', appId, 'public', 'data', 'enseignants', prefillFicheId);
-                const date = document.getElementById('input-date').value || '';
-                const note = (document.getElementById('final-score-display').value || '').trim();
-                const inspecteur = document.getElementById('input-inspector').value || '';
-                // Historique des notes : on conserve chaque visite (date, note, inspecteur).
-                // Dédoublonnage par date (ré-enregistrer le même rapport met à jour l'entrée).
-                let history = [];
-                try { const s = await getDoc(ref); if(s.exists() && Array.isArray(s.data().notesHistory)) history = s.data().notesHistory.slice(); } catch(_) {}
-                const entry = { date, note, inspecteur, ts: Date.now() };
-                const i = date ? history.findIndex(h => h && h.date === date) : -1;
-                if(i >= 0) history[i] = entry; else history.push(entry);
-                await updateDoc(ref, {
-                    dateNote: date, derniereNote: note, inspecteur,
-                    notesHistory: history, updatedAt: Timestamp.now()
-                });
-                notify("Fiche enseignant mise à jour (dernière visite, note, inspecteur, historique).", "info", 6000);
-            } catch(e) { /* la sauvegarde du rapport prime ; on n'interrompt pas */ }
+                const code = await ensureInspectorCode();
+                if(!code) return;
+                // Anti-doublon : une fiche de même nom existe-t-elle déjà dans MA base ?
+                const snap = await getDocs(query(FICHES(), where('insp', '==', code)));
+                const target = foldName(nom); let foundId = null;
+                snap.forEach(docu => { const r = docu.data() || {}; if(!r.archived && foldName(r.nom || '') === target) foundId = docu.id; });
+                if(foundId){
+                    prefillFicheId = foundId;
+                    await applyVisitToFiche(ficheRef(foundId), v);
+                    notify("Fiche enseignant existante retrouvée et mise à jour dans la base.", "info", 6000);
+                    return;
+                }
+                // Création d'une nouvelle fiche : toutes les infos connues du rapport + 1re visite.
+                const val = id => (document.getElementById(id)?.value || '').trim();
+                // Classe inspectée + effectif → entrée « classes » (clé au même format que la base,
+                // pour se recoller à l'emploi du temps que l'enseignant saisira plus tard). Le niveau
+                // (2ES/3EG/4EG/8T/9T) et les stats « élèves par niveau » s'en déduisent automatiquement.
+                const classeRaw = val('input-class');
+                const classKey = classeRaw ? classeRaw.replace(/\s+/g, ' ').toUpperCase().replace(/[.~*\[\]]/g, '') : '';
+                const effectif = parseInt(val('input-students-total')) || parseInt(val('input-students-present')) || 0;
+                const classes = {}; if(classKey) classes[classKey] = effectif;
+                // Type d'établissement déduit du nom (par défaut « Lycée », rectifiable).
+                const etabName = val('input-establishment');
+                const etabFold = etabName.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+                const etabType = /coll[eè]?ge|technique/.test(etabFold) ? 'Collège technique' : 'Lycée';
+                const fiche = {
+                    nom,
+                    grade: val('input-grade'),
+                    etabType,
+                    etablissement: etabName,
+                    cre: val('input-region'),
+                    dateRecrutement: val('input-recrutement'),
+                    anneeScolaire: val('input-year'),
+                    derniereNote: v.note, dateNote: v.date, inspecteur: v.inspecteur,
+                    notesHistory: (v.date || v.note) ? [{ date: v.date, note: v.note, inspecteur: v.inspecteur, ts: Date.now() }] : [],
+                    emploi: {}, classes, totalEleves: classKey ? effectif : 0,
+                    insp: code, code: genFicheCode(),
+                    ownerUid: currentUser.uid, createdFromReport: true,
+                    createdAt: Timestamp.now(), updatedAt: Timestamp.now()
+                };
+                const ref = await addDoc(FICHES(), fiche);
+                prefillFicheId = ref.id;
+                const extra = classKey ? (" — classe " + classeRaw + (effectif ? " (" + effectif + " élèves)" : "")) : "";
+                notify("Nouvelle fiche créée dans la base des enseignants pour « " + nom + " »" + extra + ". Complétez l'emploi du temps côté « Base des enseignants ».", "success", 8000);
+            } catch(e){ /* la sauvegarde du rapport prime ; on n'interrompt pas */ }
         }
 
         // Pré-remplissage de l'en-tête depuis la « Base des enseignants » (enseignants.html) :
@@ -2947,7 +3037,7 @@ ${buildJargonGuide()}`;
                         currentEditingId = null;
                     }
                 }
-                await updateFicheAfterReport();   // répercute date de visite, note et inspecteur sur la fiche
+                await syncFicheAfterReport();   // met à jour OU crée la fiche enseignant dans la base
                 clearDraft();
             } catch(e){
                 notify("Erreur d'enregistrement : " + e.message, "error", 5000);
