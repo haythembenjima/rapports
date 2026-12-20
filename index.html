@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <!-- Politique de sécurité du contenu (CSP) — appliquée à la version web ; retirée de l'APK par prepare-www.mjs. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.github.com https://*.githubusercontent.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.github.com https://*.githubusercontent.com https://api.anthropic.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1d4ed8">
     <link rel="manifest" href="index.webmanifest">
@@ -227,6 +227,48 @@
         </div>
     </div>
 
+    <!-- RÉGLAGES IA : fournisseur (Gemini / Claude), clés, questions avant rédaction -->
+    <div id="ai-settings-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-5 max-h-[85vh] overflow-y-auto">
+            <h3 class="font-bold text-lg mb-3"><i class="fas fa-gear text-indigo-600"></i> Réglages IA</h3>
+            <p class="text-sm font-semibold text-gray-700 mb-1">IA utilisée pour lire les notes et rédiger</p>
+            <label class="flex items-start gap-2 text-sm mb-1"><input type="radio" name="ai-provider" value="gemini" class="mt-1"> <span><b>Gemini</b> (Google) : quota gratuit, comprend directement l'audio.</span></label>
+            <label class="flex items-start gap-2 text-sm mb-3"><input type="radio" name="ai-provider" value="claude" class="mt-1"> <span><b>Claude</b> (Anthropic) : payant à l'usage (compte avec crédit prépayé). Pour la voix, utilisez le micro du clavier, ou gardez aussi une clé Gemini qui fera la transcription.</span></label>
+            <label class="block mb-2"><span class="text-sm font-semibold text-gray-700">Clé Gemini</span> <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-xs text-blue-700 underline">obtenir</a>
+                <input id="ai-gemini-key" type="password" autocomplete="off" class="w-full border rounded px-2 py-1.5 text-sm"></label>
+            <label class="block mb-3"><span class="text-sm font-semibold text-gray-700">Clé Claude</span> <a href="https://platform.claude.com" target="_blank" rel="noopener" class="text-xs text-blue-700 underline">obtenir</a>
+                <input id="ai-claude-key" type="password" autocomplete="off" class="w-full border rounded px-2 py-1.5 text-sm"></label>
+            <label class="flex items-start gap-2 text-sm mb-2"><input type="checkbox" id="ai-ask-first" class="mt-1"> <span><b>Poser les questions avant de rédiger</b> : l'IA relève d'abord les faits et vous demande ce qui manque.</span></label>
+            <p class="text-xs text-gray-500">Les clés restent sur cet appareil. Les notes, photos et enregistrements sont envoyés au fournisseur choisi pour être traités.</p>
+            <div class="flex gap-2 justify-between mt-4">
+                <button onclick="window.clearAiKeys()" class="text-red-700 underline text-sm">Effacer les clés</button>
+                <div class="flex gap-2">
+                    <button onclick="window.closeAiSettings()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold text-sm">Annuler</button>
+                    <button onclick="window.saveAiSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded font-bold text-sm">Enregistrer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- QUESTIONS AVANT RÉDACTION (parcours guidé) -->
+    <div id="guided-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+            <h3 class="font-bold text-lg mb-1"><i class="fas fa-clipboard-question text-indigo-600"></i> Avant de rédiger</h3>
+            <p class="text-sm text-gray-600 mb-3">Ces points ne figurent pas dans vos notes. Répondez en quelques mots (le micro du clavier fonctionne aussi). Cochez « Non observé » si le point n'a pas été vu : il ne sera ni noté ni commenté.</p>
+            <div id="guided-id-wrap" class="hidden mb-4">
+                <p class="text-sm font-bold text-gray-700 mb-1">Identification</p>
+                <div id="guided-id-body" class="space-y-2"></div>
+            </div>
+            <p class="text-sm font-bold text-gray-700 mb-1">La séance</p>
+            <div id="guided-q-body" class="space-y-2"></div>
+            <div class="flex flex-wrap gap-2 justify-end mt-4">
+                <button onclick="window.closeGuided()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-2 rounded font-bold text-sm">Annuler</button>
+                <button onclick="window.guidedDraft(true)" class="bg-gray-500 hover:bg-gray-600 text-white px-3 py-2 rounded font-bold text-sm">Rédiger sans répondre</button>
+                <button onclick="window.guidedDraft(false)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded font-bold text-sm">Rédiger le rapport</button>
+            </div>
+        </div>
+    </div>
+
     <div id="confirm-modal" class="no-print hidden fixed inset-0 z-[60] bg-black/50 flex items-center justify-center p-4 font-sans">
         <div class="bg-white rounded-lg shadow-xl w-full max-w-sm p-5">
             <p id="confirm-message" class="text-sm text-gray-800 mb-4 whitespace-pre-line"></p>
@@ -323,9 +365,10 @@
                     <input type="file" id="handwritten-camera" accept="image/*" capture="environment" class="hidden" onchange="window.handleHandwrittenFiles(event)">
                     <input type="file" id="handwritten-file" accept="image/*" multiple class="hidden" onchange="window.handleHandwrittenFiles(event)">
                     <input type="file" id="handwritten-pdf" accept="application/pdf,.pdf" class="hidden" onchange="window.handleHandwrittenFiles(event)">
-                    <label class="text-xs text-gray-700 ml-1 flex items-center gap-1 cursor-pointer" title="Décochez pour générer hors-ligne à partir de la banque"><input type="checkbox" id="ai-mode-online" checked onchange="window.toggleAiMode()"> IA en ligne (Gemini)</label>
+                    <label class="text-xs text-gray-700 ml-1 flex items-center gap-1 cursor-pointer" title="Décochez pour générer hors-ligne à partir de la banque"><input type="checkbox" id="ai-mode-online" checked onchange="window.toggleAiMode()"> IA en ligne (<span class="ai-provider-name">Gemini</span>)</label>
+                    <button type="button" onclick="window.openAiSettings()" class="text-indigo-700 hover:text-indigo-900 text-sm" title="Réglages IA : Gemini ou Claude, clés, questions avant rédaction"><i class="fas fa-gear"></i> Réglages IA</button>
                 </div>
-                <p class="text-xs text-gray-500 mt-1">En ligne : lecture par l'IA Gemini (meilleure qualité, lit aussi l'<b>écriture manuscrite</b> ; requiert Internet + clé). Hors ligne : OCR sur l'appareil avec <b>prétraitement de l'image</b> (contraste/netteté) — idéal pour le <b>texte imprimé/tapé</b> et l'<b>écriture manuscrite soignée</b> (résultats variables), puis génération à partir de la <b>banque de jargon</b>. Conseil : photo bien éclairée, à plat, sans ombre.</p>
+                <p class="text-xs text-gray-500 mt-1">En ligne : lecture par l'IA (Gemini ou Claude, au choix dans les réglages ; meilleure qualité, lit aussi l'<b>écriture manuscrite</b> ; requiert Internet + clé). Hors ligne : OCR sur l'appareil avec <b>prétraitement de l'image</b> (contraste/netteté) — idéal pour le <b>texte imprimé/tapé</b> et l'<b>écriture manuscrite soignée</b> (résultats variables), puis génération à partir de la <b>banque de jargon</b>. Conseil : photo bien éclairée, à plat, sans ombre.</p>
                 <div id="offline-notes-wrap" class="mt-2 hidden">
                     <textarea id="offline-notes" rows="3" class="w-full text-sm border rounded p-2 focus:outline-none focus:ring focus:ring-indigo-200" placeholder="Texte reconnu des notes (modifiable) — ou saisissez/collez ici vos notes brutes, puis cliquez sur Analyser…"></textarea>
                     <button type="button" id="btn-analyze-offline" onclick="window.analyzeNotesOffline()" class="mt-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-bolt"></i> Analyser (hors ligne) → remplir le rapport</button>
@@ -339,6 +382,7 @@
                     <button type="button" id="btn-voice" onclick="window.toggleVoiceRecord()" class="bg-violet-600 hover:bg-violet-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-microphone"></i> Dicter (AR/FR)</button>
                     <span id="voice-timer" class="text-sm font-mono text-violet-800 hidden">00:00</span>
                     <button type="button" id="btn-voice-analyze" onclick="window.buildReportFromText()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-wand-magic-sparkles"></i> Rédiger le rapport (IA)</button>
+                    <button type="button" onclick="window.openAiSettings()" class="text-violet-700 hover:text-violet-900 text-sm" title="Réglages IA"><i class="fas fa-gear"></i> <span class="ai-provider-name">Gemini</span></button>
                 </div>
                 <p class="text-xs text-gray-500 mt-1">Décrivez oralement la visite en <b>arabe ou en français</b> (enseignant, classe, nombre d'élèves, leçon, date, déroulement, points forts/faibles…). L'IA transcrit, rédige le rapport complet (description, observations, note, synthèse), <b>remplit les champs</b> et vous <b>demande ce qui manque</b>. Requiert Internet + clé API Gemini.</p>
                 <textarea id="voice-transcript" rows="3" class="mt-2 w-full text-sm border rounded p-2 focus:outline-none focus:ring focus:ring-violet-200" placeholder="La transcription apparaîtra ici (modifiable). Vous pouvez aussi écrire/coller directement votre description, puis cliquer « Rédiger le rapport (IA) »."></textarea>
@@ -603,8 +647,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.31.1';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.31.1';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.32.0';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.32.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -1636,8 +1680,151 @@
             }
             throw lastErr || new Error("Échec de génération");
         }
-        async function geminiGenerate(prompt) { return geminiREST([prompt]); }
-        async function geminiGenerateParts(parts) { return geminiREST(parts); }
+        async function geminiGenerate(prompt) { return aiGenerateParts([prompt]); }
+        async function geminiGenerateParts(parts) { return aiGenerateParts(parts); }
+
+        // ---------- FOURNISSEUR D'IA : Gemini (défaut, quota gratuit) ou Claude (option payante) ----------
+        // Les deux clés restent sur l'appareil (localStorage) ; elles ne sont jamais envoyées ailleurs
+        // qu'au fournisseur concerné. Tous les appels IA de l'app passent par aiGenerateParts().
+        const CLAUDE_MODEL = 'claude-opus-5-5';
+        function aiProvider(){ return localStorage.getItem('ai_provider') === 'claude' ? 'claude' : 'gemini'; }
+        function aiProviderLabel(){ return aiProvider() === 'claude' ? 'Claude' : 'Gemini'; }
+        function aiAskFirst(){ return localStorage.getItem('ai_ask_first') !== '0'; }
+
+        async function getClaudeKey() {
+            const stored = localStorage.getItem('user_claude_key');
+            if(stored) return stored;
+            const key = await uiPrompt("Veuillez entrer votre clé API Claude (console Anthropic : https://platform.claude.com) :");
+            if(key && key.trim()) { localStorage.setItem('user_claude_key', key.trim()); return key.trim(); }
+            throw new Error("Clé API manquante");
+        }
+
+        // Réduit une image (photo de 8 à 12 Mpx) en JPEG ≤ 2000 px : Claude refuse les images de plus de 5 Mo.
+        function shrinkImageB64(b64, mime, maxSide = 2000){
+            return new Promise((res) => {
+                const img = new Image();
+                img.onload = () => {
+                    const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+                    const c = document.createElement('canvas');
+                    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    res({ data: c.toDataURL('image/jpeg', 0.85).split(',')[1], mime: 'image/jpeg' });
+                };
+                img.onerror = () => res({ data: b64, mime });   // format illisible ici : on envoie tel quel
+                img.src = `data:${mime};base64,${b64}`;
+            });
+        }
+
+        async function claudeREST(parts) {
+            const key = await getClaudeKey();
+            const blocks = [], texts = [];
+            for(const p of parts){
+                if(typeof p === 'string'){ texts.push({ type: 'text', text: p }); continue; }
+                const mime = (p.inlineData.mimeType || '').toLowerCase();
+                if(mime === 'application/pdf'){
+                    blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p.inlineData.data } });
+                } else if(mime.startsWith('image/')){
+                    const im = await shrinkImageB64(p.inlineData.data, mime);
+                    blocks.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } });
+                } else {
+                    throw new Error("Claude ne lit pas ce type de fichier (" + mime + ").");
+                }
+            }
+            const body = JSON.stringify({
+                model: CLAUDE_MODEL,
+                max_tokens: 16000,
+                output_config: { effort: 'medium' },
+                fallbacks: 'default',      // en cas de refus de sécurité, l'API relance sur un autre modèle
+                messages: [{ role: 'user', content: [...blocks, ...texts] }]   // images d'abord, consignes ensuite
+            });
+            let r;
+            try {
+                r = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers: {
+                        'content-type': 'application/json',
+                        'x-api-key': key,
+                        'anthropic-version': '2023-06-01',
+                        'anthropic-beta': 'server-side-fallback-2026-07-01',
+                        // Appel direct depuis l'appareil, avec la clé personnelle de l'utilisateur.
+                        'anthropic-dangerous-direct-browser-access': 'true'
+                    },
+                    body
+                });
+            } catch(e) { throw new Error("Connexion à Claude impossible. Vérifiez Internet."); }
+            if(!r.ok){
+                let detail = ''; try { const j = await r.json(); detail = j?.error?.message || ''; } catch(_) {}
+                if(r.status === 401) throw new Error("Clé API Claude invalide. Corrigez-la dans « Réglages IA ».");
+                if(r.status === 400 && /credit balance/i.test(detail)) throw new Error("Crédit Claude épuisé : rechargez votre compte sur la console Anthropic, ou repassez sur Gemini dans « Réglages IA ».");
+                if(r.status === 429) throw new Error("Trop de demandes envoyées à Claude. Réessayez dans une minute.");
+                if(r.status === 529 || r.status >= 500) throw new Error("Claude est momentanément surchargé. Réessayez dans quelques instants.");
+                throw new Error(`Claude ${r.status}${detail ? ' : ' + detail.slice(0,160) : ''}`);
+            }
+            const j = await r.json();
+            if(j.stop_reason === 'refusal') throw new Error("Claude a refusé de traiter cette demande.");
+            const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+            if(!text) throw new Error("Réponse IA vide.");
+            return text;
+        }
+
+        // Claude ne comprend pas l'audio : on transcrit d'abord avec Gemini si une clé Gemini existe.
+        async function transcribeAudioParts(parts){
+            const out = [];
+            for(const p of parts){
+                if(typeof p !== 'string' && /^audio\//i.test(p.inlineData.mimeType || '')){
+                    if(!localStorage.getItem('user_gemini_key')) throw new Error("Claude ne comprend pas l'audio. Dictez plutôt avec le micro du clavier Android dans la zone de texte, ou ajoutez une clé Gemini dans « Réglages IA » pour la transcription.");
+                    notify("Transcription de l'audio (Gemini)…", "info", 4000);
+                    const tr = (await geminiREST(["Transcris fidèlement cet enregistrement (arabe et/ou français), sans résumer ni reformuler. Réponds uniquement par la transcription.", p])).trim();
+                    const tt = document.getElementById('voice-transcript');
+                    if(tt && !tt.value.trim()) tt.value = tr;
+                    out.push(`Transcription de la description orale : "${tr.replace(/"/g, "'")}"`);
+                } else out.push(p);
+            }
+            return out;
+        }
+
+        async function aiGenerateParts(parts){
+            if(aiProvider() === 'claude'){
+                if(parts.some(p => typeof p !== 'string' && /^audio\//i.test(p.inlineData.mimeType || ''))) parts = await transcribeAudioParts(parts);
+                return claudeREST(parts);
+            }
+            return geminiREST(parts);
+        }
+
+        // ----- Fenêtre « Réglages IA » -----
+        window.openAiSettings = function(){
+            document.querySelectorAll('input[name="ai-provider"]').forEach(r => { r.checked = (r.value === aiProvider()); });
+            const g = document.getElementById('ai-gemini-key'), c = document.getElementById('ai-claude-key');
+            g.value = ''; c.value = '';
+            g.placeholder = localStorage.getItem('user_gemini_key') ? 'Clé enregistrée (laisser vide pour la garder)' : 'Collez votre clé Gemini';
+            c.placeholder = localStorage.getItem('user_claude_key') ? 'Clé enregistrée (laisser vide pour la garder)' : 'Collez votre clé Claude';
+            document.getElementById('ai-ask-first').checked = aiAskFirst();
+            document.getElementById('ai-settings-modal').classList.remove('hidden');
+        };
+        window.closeAiSettings = function(){ document.getElementById('ai-settings-modal').classList.add('hidden'); };
+        window.saveAiSettings = function(){
+            const prov = document.querySelector('input[name="ai-provider"]:checked')?.value || 'gemini';
+            const g = document.getElementById('ai-gemini-key').value.trim();
+            const c = document.getElementById('ai-claude-key').value.trim();
+            if(g) localStorage.setItem('user_gemini_key', g);
+            if(c) localStorage.setItem('user_claude_key', c);
+            localStorage.setItem('ai_provider', prov);
+            localStorage.setItem('ai_ask_first', document.getElementById('ai-ask-first').checked ? '1' : '0');
+            refreshAiLabels();
+            window.closeAiSettings();
+            notify(`Réglages enregistrés : IA ${aiProviderLabel()}.`, "success");
+        };
+        window.clearAiKeys = function(){
+            localStorage.removeItem('user_gemini_key'); localStorage.removeItem('user_claude_key');
+            window.openAiSettings();
+            notify("Clés API effacées de cet appareil.", "info");
+        };
+        window.resetClaudeKey = function(){ localStorage.removeItem('user_claude_key'); notify("Clé API Claude effacée.", "info"); };
+        function refreshAiLabels(){
+            document.querySelectorAll('.ai-provider-name').forEach(el => { el.textContent = aiProviderLabel(); });
+        }
+        document.addEventListener('DOMContentLoaded', refreshAiLabels);
+        refreshAiLabels();
 
         window.improveDescription = async function() {
             const t = document.getElementById('desc-lesson');
@@ -2040,6 +2227,128 @@ ${buildJargonGuide()}`;
                 if(az){ az.disabled = false; az.innerHTML = azOld; }
             }
         }
+        // ---------- PARCOURS GUIDÉ : analyse → questions → rédaction ----------
+        // 1) L'IA lit les notes (photo, audio ou texte) et relève les faits SANS rédiger.
+        // 2) L'inspecteur répond aux questions sur ce qui manque (ou coche « Non observé »).
+        // 3) La rédaction part des seuls faits et réponses : rien n'est comblé par des formules.
+        let _guided = null;
+        function guidedComponentsList(){
+            return gridData.map((c, i) => `${i+1}. ${c.cat} : ${c.items.map(it => it.label).join(' ; ')}`).join('\n');
+        }
+        function guidedAnalysisPrompt(){
+            return `Tu assistes un(e) inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). On te fournit ses NOTES d'une visite d'inspection : photos de notes manuscrites, enregistrement oral ou texte, en arabe et/ou en français.
+Ta tâche ici n'est PAS de rédiger le rapport. Tu dois :
+1) transcrire fidèlement ce qui est dit ou écrit ;
+2) relever les faits, classés par rubrique, en phrases courtes, sans interprétation ni jugement ajouté ;
+3) lister les questions à poser à l'inspecteur sur ce qui MANQUE pour rédiger un rapport conforme au modèle officiel.
+
+Rubriques du modèle (6 compétences, 20 composantes) :
+${guidedComponentsList()}
+
+Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) :
+{
+  "transcription": "texte lu sur les photos ou entendu dans l'audio, fidèlement ; '' si un texte est fourni",
+  "fields": { "teacher": "", "civility": "M.|Mme|Mlle", "grade": "", "establishment": "", "class": "", "studentsPresent": "", "studentsTotal": "", "subject": "", "date": "jj/mm/aaaa", "nature": "Inspection|Assistance|Accompagnement", "region": "" },
+  "faits": {
+    "deroulement": ["faits sur le déroulement de la séance, dans l'ordre (chapitre, entrée en séance, activités, trace écrite, clôture)"],
+    "competences": [["faits pour la compétence 1"], ["… 2"], ["… 3"], ["… 4"], ["… 5"], ["… 6"]],
+    "entretien": ["ce qui a été dit lors de l'entretien après la séance, recommandations déjà formulées"]
+  },
+  "questions": [ { "rubrique": "nom court de la rubrique", "question": "question précise, en français", "type": "texte|choix|nombre", "options": ["seulement pour type choix"] } ]
+}
+
+Règles :
+- N'invente rien. Ce qui n'est ni écrit ni dit n'apparaît pas dans "faits". Un passage illisible est signalé « [illisible] ».
+- "fields" : uniquement ce qui est explicite, sinon "".
+- "questions" : entre 3 et 12, les plus utiles d'abord. Pose une question seulement si la réponse change le rapport. Ne demande PAS les champs d'identification (nom, classe, date, effectif…) : l'application les demande à part.
+- Pense en priorité à : l'entretien après la séance (s'il n'est pas décrit, demande ce qui a été dit et les recommandations formulées), les documents consultés (cahier de textes, répartition annuelle, préparation, cahiers des élèves), l'évaluation pendant la séance, la clôture et la trace écrite, toute compétence sans aucun fait.
+- Questions concrètes, auxquelles l'inspecteur peut répondre en quelques mots ; propose des "options" quand la réponse est fermée (ex. « À jour », « En retard », « Non consulté »).`;
+        }
+
+        async function guidedStart(sourceParts, sourceText){
+            notify("Analyse des notes par l'IA (" + aiProviderLabel() + ")…", "info", 5000);
+            const raw = await aiGenerateParts([guidedAnalysisPrompt(), ...sourceParts]);
+            const data = parseJsonLoose(raw);
+            if(!data || typeof data !== 'object') throw new Error("Réponse IA illisible (format JSON attendu). Réessayez.");
+            const tr = String(data.transcription || '').trim();
+            if(tr){ const tt = document.getElementById('voice-transcript'); if(tt && !tt.value.trim()) tt.value = tr; }
+            applyVoiceFields(data.fields || {});
+            const qs = (Array.isArray(data.questions) ? data.questions : [])
+                .filter(q => q && String(q.question || '').trim()).slice(0, 12)
+                .map((q, i) => ({ id: 'gq' + i, rubrique: String(q.rubrique || '').trim(), question: String(q.question).trim(),
+                                  type: ['choix','nombre'].includes(q.type) ? q.type : 'texte',
+                                  options: Array.isArray(q.options) ? q.options.map(String).filter(Boolean).slice(0, 6) : [] }));
+            _guided = { source: sourceText || tr, faits: data.faits || {}, questions: qs };
+            showGuidedModal();
+        }
+
+        function showGuidedModal(){
+            const esc = escapeHtml;
+            const idMiss = voiceEmptyImportant();
+            const idHtml = idMiss.map(f => {
+                const inner = f.options
+                    ? `<select id="gm-${f.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${f.options.map(o => `<option>${esc(o)}</option>`).join('')}</select>`
+                    : `<input id="gm-${f.id}" type="text" class="w-full border rounded px-2 py-1.5 text-sm" placeholder="${esc(f.placeholder || '')}">`;
+                return `<label class="block"><span class="text-sm font-semibold text-gray-700">${esc(f.label)}</span>${inner}</label>`;
+            }).join('');
+            document.getElementById('guided-id-wrap').classList.toggle('hidden', !idMiss.length);
+            document.getElementById('guided-id-body').innerHTML = idHtml;
+            const qHtml = _guided.questions.map(q => {
+                let inner;
+                if(q.type === 'choix' && q.options.length){
+                    inner = `<select id="${q.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${q.options.map(o => `<option>${esc(o)}</option>`).join('')}</select>`;
+                } else if(q.type === 'nombre'){
+                    inner = `<input id="${q.id}" type="number" inputmode="numeric" class="w-full border rounded px-2 py-1.5 text-sm">`;
+                } else {
+                    inner = `<textarea id="${q.id}" rows="2" class="w-full border rounded px-2 py-1.5 text-sm"></textarea>`;
+                }
+                return `<div class="border rounded p-2 bg-gray-50">
+                    ${q.rubrique ? `<p class="text-[11px] uppercase tracking-wide text-indigo-700 font-bold">${esc(q.rubrique)}</p>` : ''}
+                    <p class="text-sm font-semibold text-gray-800 mb-1">${esc(q.question)}</p>
+                    ${inner}
+                    <label class="text-xs text-gray-600 flex items-center gap-1 mt-1"><input type="checkbox" id="${q.id}-no"> Non observé / sans objet</label>
+                </div>`;
+            }).join('');
+            document.getElementById('guided-q-body').innerHTML = qHtml || '<p class="text-sm text-gray-600">Aucune question : les notes semblent couvrir toutes les rubriques.</p>';
+            document.getElementById('guided-modal').classList.remove('hidden');
+        }
+        window.closeGuided = function(){ document.getElementById('guided-modal').classList.add('hidden'); };
+
+        window.guidedDraft = async function(skip){
+            if(!_guided) return;
+            // Champs d'identification saisis ici
+            voiceEmptyImportant().forEach(f => {
+                const inp = document.getElementById('gm-' + f.id); if(!inp) return;
+                const v = (inp.value || '').trim(); if(!v) return;
+                const el = document.getElementById(f.id); if(!el) return;
+                if(el.tagName === 'SELECT'){ const opt = [...el.options].find(o => o.value === v); if(opt) el.value = v; }
+                else el.value = v;
+            });
+            window.saveDraft();
+            const answers = _guided.questions.map(q => {
+                const no = document.getElementById(q.id + '-no')?.checked;
+                const v = (document.getElementById(q.id)?.value || '').trim();
+                const rep = skip ? 'sans réponse' : (no ? 'NON OBSERVÉ : ne pas noter, ne rien rédiger dessus' : (v || 'sans réponse'));
+                return `- [${q.rubrique || 'Général'}] ${q.question} → ${rep}`;
+            }).join('\n');
+            window.closeGuided();
+            const known = VOICE_IMPORTANT.map(f => [f.label, document.getElementById(f.id)?.value])
+                .filter(([, v]) => v && String(v).trim()).map(([l, v]) => `${l} : ${String(v).trim()}`).join(' ; ');
+            const desc = `Identification déjà saisie dans le formulaire : ${known || '(rien)'}
+
+Notes de l'inspecteur (source) : "${String(_guided.source || '').replace(/"/g, "'")}"
+
+Faits relevés dans les notes (analyse préalable, à respecter) :
+${JSON.stringify(_guided.faits)}
+
+Réponses de l'inspecteur aux questions complémentaires :
+${answers || '(aucune question)'}
+
+Consignes pour ces réponses : elles complètent les notes et priment sur elles en cas de contradiction. Une composante « NON OBSERVÉ » ou « sans réponse » dont les notes ne disent rien reçoit null. Ce qui reste inconnu n'est pas inventé ; s'il manque une information indispensable dans un texte, écris « [à compléter] ». La synthèse « Après discussion… » ne reprend que des points de l'entretien ou des constats ci-dessus.`;
+            _guided = null;
+            await voiceProcess([voiceBuildPrompt(), desc]);
+        };
+
         function askVoiceMissingAuto(opts){
             const withFields = !(opts && opts.fields === false);
             if((withFields && voiceEmptyImportant().length) || _unobserved.length) window.askVoiceMissing(opts);
@@ -2047,6 +2356,14 @@ ${buildJargonGuide()}`;
         window.buildReportFromText = async function(){
             const txt = (document.getElementById('voice-transcript').value || '').trim();
             if(!txt){ notify("Écrivez ou dictez d'abord une description de la visite.", "warn"); return; }
+            if(aiAskFirst()){
+                const az = document.getElementById('btn-voice-analyze'); const azOld = az ? az.innerHTML : '';
+                if(az){ az.disabled = true; az.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyse…'; }
+                try { await guidedStart([`Notes fournies (texte) : "${txt.replace(/"/g, "'")}"`], txt); }
+                catch(e){ notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou votre connexion"), "error", 9000); }
+                finally { if(az){ az.disabled = false; az.innerHTML = azOld; } }
+                return;
+            }
             await voiceProcess([voiceBuildPrompt(), `Description fournie (texte) : "${txt.replace(/"/g, "'")}"`]);
         };
 
@@ -2122,6 +2439,11 @@ ${buildJargonGuide()}`;
                 const b64 = await blobToBase64(blob);
                 part = { inlineData: { data: b64, mimeType: (blob.type || 'audio/webm').split(';')[0] } };
             }
+            if(aiAskFirst()){
+                try { await guidedStart([part], ''); }
+                catch(e){ notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou votre connexion"), "error", 9000); }
+                return;
+            }
             await voiceProcess([voiceBuildPrompt(), part]);
         }
         async function audioBlobToWavBase64(blob, rate){
@@ -2185,6 +2507,10 @@ ${buildJargonGuide()}`;
                     r.onload = () => res({ mimeType: f.type || 'image/jpeg', data: String(r.result).split(',')[1] });
                     r.onerror = rej; r.readAsDataURL(f);
                 })));
+                if(aiAskFirst()){
+                    await guidedStart(imgs.map(i => ({ inlineData: { data: i.data, mimeType: i.mimeType } })), '');
+                    return;
+                }
                 const g = genderTokens();
                 const civ = document.getElementById('input-civility').value;
                 const nom = document.getElementById('input-teacher').value || '';
