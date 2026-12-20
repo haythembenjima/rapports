@@ -210,8 +210,16 @@
     <div id="voice-missing-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
         <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-5 max-h-[85vh] overflow-y-auto">
             <h3 class="font-bold text-lg mb-1"><i class="fas fa-clipboard-question text-violet-600"></i> Compléter les informations</h3>
-            <p class="text-sm text-gray-600 mb-3">Ces informations n'ont pas été trouvées dans votre description. Complétez-les pour finaliser le rapport (laissez vide si non applicable).</p>
-            <div id="voice-missing-body" class="space-y-2"></div>
+            <div id="voice-missing-fields-wrap">
+                <p class="text-sm text-gray-600 mb-3">Ces informations n'ont pas été trouvées dans votre description. Complétez-les pour finaliser le rapport (laissez vide si non applicable).</p>
+                <div id="voice-missing-body" class="space-y-2"></div>
+                <p id="voice-missing-extra" class="hidden text-xs text-gray-500 mt-2"></p>
+            </div>
+            <div id="voice-unobs-wrap" class="hidden mt-4 pt-3 border-t">
+                <p class="text-sm font-bold text-amber-700 mb-1"><i class="fas fa-eye-slash"></i> Indicateurs sans observation</p>
+                <p class="text-xs text-gray-600 mb-3">Rien dans vos notes ne permet de noter ces indicateurs : l'IA ne leur a pas attribué de note. Répondez si vous avez l'information, sinon laissez « Non évalué ».</p>
+                <div id="voice-unobs-body" class="space-y-3"></div>
+            </div>
             <div class="flex gap-2 justify-end mt-4">
                 <button onclick="window.closeVoiceMissing()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold text-sm">Plus tard</button>
                 <button onclick="window.applyVoiceMissing()" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded font-bold text-sm">Valider</button>
@@ -1724,9 +1732,10 @@ Globalement, les pratiques d'évaluation sont passables.`;
         function setIndicatorScoresDisplay(scores) {
             let k = 0;
             gridData.forEach(c => c.items.forEach(it => {
-                const v = Number(scores[k++]);
+                const raw = scores[k++];
+                const v = Number(raw);
                 const p = document.getElementById(`print-val-${it.id}`);
-                if(Number.isInteger(v) && v >= 0 && v <= 5){
+                if(raw !== null && raw !== '' && Number.isInteger(v) && v >= 0 && v <= 5){
                     const r = document.getElementById(`${it.id}-${v}`); if(r) r.checked = true;
                     if(p) p.innerText = v;
                 } else {
@@ -1808,9 +1817,12 @@ Globalement, les pratiques d'évaluation sont passables.`;
             // la note renvoyée par l'IA sert seulement de contrôle (écart signalé à l'inspecteur).
             let ignored = 0;
             if(Array.isArray(data.scores) && data.scores.length === 20){
-                setIndicatorScoresDisplay(data.scores);
-                ignored = data.scores.filter(v => !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 5)).length;
+                // null = composante non observée (laissée vide, question posée ensuite) ; elle n'est pas « ignorée ».
+                setIndicatorScoresDisplay(data.scores.map(v => v === null || v === undefined || v === '' ? null : v));
+                ignored = data.scores.filter(v => !(v === null || v === undefined || v === '') && !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 5)).length;
             }
+            _unobserved = collectUnobserved(data);
+            _aiMissing = Array.isArray(data.missing) ? data.missing.map(x => String(x).trim()).filter(Boolean) : [];
             let aiNote = null;
             const rawNote = typeof data.note === 'string' ? data.note.replace(',', '.') : data.note;
             if(rawNote != null && rawNote !== '' && Number.isFinite(Number(rawNote))) aiNote = Number(rawNote);
@@ -1819,6 +1831,44 @@ Globalement, les pratiques d'évaluation sont passables.`;
             window.refreshMobileCards && window.refreshMobileCards();
             return !!(data.description || obs.length || data.synthese);
         };
+
+        // Règles communes aux prompts (dictée et photos) : une composante sans constat reçoit null,
+        // jamais une note devinée. 0 veut dire « constaté absent », pas « non observé ».
+        const UNOBSERVED_RULES = `- Une composante sur laquelle la description ne dit RIEN reçoit null dans "scores" : ne devine pas une note à partir de l'impression générale. Exemple : si rien n'est dit du cahier de textes, "Tenue du cahier de textes de la classe" vaut null.
+- Ne confonds pas null et 0 : 0 signifie que l'élément a été constaté et qu'il est absent ou très insuffisant.
+- Pour CHAQUE null, ajoute dans "unobserved" un objet {"index": position de 0 à 19, "question": question courte et concrète, en français, que l'inspecteur peut trancher (ex. « Le cahier de textes était-il à jour lors de la visite ? »)}. Si aucune valeur n'est null, "unobserved" vaut [].
+- Dans "observations", ne rédige aucun constat sur une composante null.
+- "note" = moyenne des seules composantes notées, ramenée sur 20 (arrondie à 0,5 près).`;
+
+        // Indicateurs restés sans note après le passage de l'IA : [{ catIndex, item, question }]
+        let _unobserved = [];
+        function flatIndicators(){
+            const out = [];
+            gridData.forEach((c, ci) => c.items.forEach(it => out.push({ catIndex: ci, item: it })));
+            return out;
+        }
+        function isUnscored(v){ return v === null || v === undefined || v === '' || isNaN(Number(v)) || Number(v) < 0 || Number(v) > 5; }
+        // Construit la liste des indicateurs non observés à partir de la réponse IA.
+        // On se fie d'abord aux null de "scores" ; "unobserved" sert à récupérer les questions.
+        function collectUnobserved(data){
+            const flat = flatIndicators();
+            const qs = {};
+            if(Array.isArray(data.unobserved)){
+                data.unobserved.forEach(u => {
+                    const i = Number(u && u.index);
+                    if(Number.isInteger(i) && i >= 0 && i < flat.length && u.question) qs[i] = String(u.question).trim();
+                });
+            }
+            const res = [];
+            if(Array.isArray(data.scores) && data.scores.length === flat.length){
+                data.scores.forEach((v, i) => { if(isUnscored(v)) res.push(i); });
+            }
+            Object.keys(qs).forEach(k => { const i = Number(k); if(!res.includes(i)) res.push(i); });
+            return res.sort((a,b) => a-b)
+                // ne pas redemander un indicateur que l'inspecteur a déjà noté à la main
+                .filter(i => !document.querySelector(`input[name="${flat[i].item.id}"]:checked`))
+                .map(i => ({ ...flat[i], question: qs[i] || `Qu'avez-vous constaté pour « ${flat[i].item.label} » ?` }));
+        }
 
         // ====================== DICTÉE VOCALE → RAPPORT COMPLET (IA) ======================
         // Champs d'identité/contexte remplis par l'IA (clé IA -> id du champ du formulaire).
@@ -1856,7 +1906,8 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) 
   },
   "description": "Description factuelle du déroulement de la séance, 3e personne, au présent.",
   "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
-  "scores": [20 entiers de 0 à 5 (0=néant…5=excellent), ordre EXACT du guide ci-dessous],
+  "scores": [20 valeurs, ordre EXACT des composantes du guide ci-dessous : entier de 0 à 5 (0=néant…5=excellent) si la description permet d'évaluer la composante, sinon null],
+  "unobserved": [{"index": 0, "question": "question courte à poser à l'inspecteur pour pouvoir évaluer cette composante"}],
   "note": 0,
   "synthese": "« Après discussion, il est recommandé à … de : » puis recommandations à l'infinitif (chaque ligne débutant par « - »), puis 2 ou 3 phrases de conclusion (voir STYLE ATTENDU).",
   "missing": ["libellés en français des informations d'identité/contexte NON mentionnées, ex. 'Classe', 'Effectif total', 'Date de la visite'"]
@@ -1865,7 +1916,8 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) 
 Règles impératives :
 - Dans "fields", ne remplis QUE ce qui est explicitement dit ; sinon laisse "" ET ajoute le libellé correspondant à "missing".
 - "civility" : déduis le genre de l'enseignant s'il est évident, sinon "".
-- "observations" EXACTEMENT 6 éléments : chacun = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU). "scores" EXACTEMENT 20 entiers. "note" sur 20, cohérente avec les scores.
+- "observations" EXACTEMENT 6 éléments : chacun = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU). Pour une compétence sans aucune observation, écris seulement « [à compléter] ». "scores" EXACTEMENT 20 valeurs. "note" sur 20, calculée sur les seules composantes notées.
+${UNOBSERVED_RULES}
 - Accorde TOUT le texte au genre de l'enseignant. Réutilise le jargon du guide. N'invente aucun fait absent de la description.
 
 ${STYLE_RAPPORT}
@@ -1893,14 +1945,39 @@ ${buildJargonGuide()}`;
         function voiceEmptyImportant(){
             return VOICE_IMPORTANT.filter(f => { const el = document.getElementById(f.id); return el && !String(el.value).trim(); });
         }
-        window.askVoiceMissing = function(){
-            const miss = voiceEmptyImportant();
-            if(!miss.length){ notify("Tous les champs importants sont renseignés.", "success"); return; }
+        let _aiMissing = [];   // libellés "missing" renvoyés par l'IA
+        // opts.fields=false : ne montre que les indicateurs (cas des photos de notes)
+        window.askVoiceMissing = function(opts){
+            const withFields = !(opts && opts.fields === false);
+            const miss = withFields ? voiceEmptyImportant() : [];
+            const unobs = _unobserved.filter(u => !document.querySelector(`input[name="${u.item.id}"]:checked`));
+            if(!miss.length && !unobs.length){ notify("Tous les champs importants sont renseignés.", "success"); return; }
+            document.getElementById('voice-missing-fields-wrap').classList.toggle('hidden', !miss.length);
             document.getElementById('voice-missing-body').innerHTML = miss.map(f => {
                 const inner = f.options
                     ? `<select id="vm-${f.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${f.options.map(o => `<option>${o}</option>`).join('')}</select>`
                     : `<input id="vm-${f.id}" type="text" class="w-full border rounded px-2 py-1.5 text-sm" placeholder="${f.placeholder || ''}">`;
                 return `<label class="block"><span class="text-sm font-semibold text-gray-700">${f.label}</span>${inner}</label>`;
+            }).join('');
+            // Manques signalés par l'IA qui ne correspondent à aucun champ proposé ci-dessus (ex. Région)
+            const known = VOICE_IMPORTANT.map(f => f.label.toLowerCase());
+            const extra = withFields ? _aiMissing.filter(m => !known.includes(m.toLowerCase())) : [];
+            const ex = document.getElementById('voice-missing-extra');
+            ex.classList.toggle('hidden', !extra.length);
+            ex.innerHTML = extra.length ? '<i class="fas fa-circle-info"></i> Également non mentionné : ' + escapeHtml(extra.join(', ')) + '. À compléter directement dans l\'en-tête si besoin.' : '';
+            document.getElementById('voice-unobs-wrap').classList.toggle('hidden', !unobs.length);
+            document.getElementById('voice-unobs-body').innerHTML = unobs.map(u => {
+                const id = u.item.id;
+                const btns = [0,1,2,3,4,5].map(v => `<option value="${v}">${v}</option>`).join('');
+                return `<div class="border rounded p-2 bg-amber-50/50">
+                    <div class="text-xs text-gray-500">${escapeHtml(gridData[u.catIndex].cat)}</div>
+                    <div class="text-sm font-semibold text-gray-800">${escapeHtml(u.item.label)}</div>
+                    <div class="text-sm text-amber-800 italic mb-1">${escapeHtml(u.question)}</div>
+                    <div class="flex gap-2 items-start">
+                        <select id="vu-score-${id}" class="border rounded px-2 py-1.5 text-sm"><option value="">Non évalué</option>${btns}</select>
+                        <textarea id="vu-text-${id}" rows="2" class="flex-1 border rounded px-2 py-1 text-sm" placeholder="Votre constat (facultatif, ajouté aux observations)"></textarea>
+                    </div>
+                </div>`;
             }).join('');
             document.getElementById('voice-missing-modal').classList.remove('hidden');
         };
@@ -1913,6 +1990,27 @@ ${buildJargonGuide()}`;
                 if(el.tagName === 'SELECT'){ const opt = [...el.options].find(o => o.value === v); if(opt) el.value = v; }
                 else el.value = v;
             });
+            // Indicateurs complétés par l'inspecteur : note cochée sans régénérer les observations
+            // de l'IA, constat éventuel ajouté à la fin de l'observation de la compétence.
+            let scored = 0;
+            _unobserved.forEach(u => {
+                const sEl = document.getElementById('vu-score-' + u.item.id);
+                const tEl = document.getElementById('vu-text-' + u.item.id);
+                const v = sEl ? sEl.value : '';
+                if(v !== ''){
+                    const r = document.getElementById(`${u.item.id}-${v}`); if(r) r.checked = true;
+                    const p = document.getElementById(`print-val-${u.item.id}`); if(p) p.innerText = v;
+                    scored++;
+                }
+                const txt = tEl ? tEl.value.trim() : '';
+                if(txt){
+                    const o = document.getElementById(`obs-cat-${u.catIndex}`);
+                    if(o){ o.value = (o.value.trim() ? o.value.trim() + ' ' : '') + txt; window.autoResize(o); }
+                }
+            });
+            _unobserved = _unobserved.filter(u => !document.querySelector(`input[name="${u.item.id}"]:checked`));
+            // La note proposée par l'IA ne couvrait que les indicateurs observés : on la recalcule.
+            if(scored) window.resetAutoScore(); else window.calculateScore();
             window.saveDraft();
             window.refreshMobileCards && window.refreshMobileCards();
             window.closeVoiceMissing();
@@ -1942,7 +2040,10 @@ ${buildJargonGuide()}`;
                 if(az){ az.disabled = false; az.innerHTML = azOld; }
             }
         }
-        function askVoiceMissingAuto(){ if(voiceEmptyImportant().length) window.askVoiceMissing(); }
+        function askVoiceMissingAuto(opts){
+            const withFields = !(opts && opts.fields === false);
+            if((withFields && voiceEmptyImportant().length) || _unobserved.length) window.askVoiceMissing(opts);
+        }
         window.buildReportFromText = async function(){
             const txt = (document.getElementById('voice-transcript').value || '').trim();
             if(!txt){ notify("Écrivez ou dictez d'abord une description de la visite.", "warn"); return; }
@@ -2095,14 +2196,16 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown),
 {
   "description": "Description factuelle du déroulement de la séance, à la 3e personne, au présent.",
   "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
-  "scores": [20 entiers de 0 à 5 (0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent), dans l'ordre EXACT des composantes listées dans le guide ci-dessous],
+  "scores": [20 valeurs, dans l'ordre EXACT des composantes listées dans le guide ci-dessous : entier de 0 à 5 (0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent) si les notes permettent d'évaluer la composante, sinon null],
+  "unobserved": [{"index": 0, "question": "question courte à poser à l'inspecteur pour pouvoir évaluer cette composante"}],
   "note": 0,
   "synthese": "« Après discussion, il est recommandé à … de : » puis des recommandations à l'infinitif (chaque recommandation sur une nouvelle ligne débutant par « - »), puis 2 ou 3 phrases de conclusion (voir STYLE ATTENDU)."
 }
 
 Règles impératives :
-- "observations" doit contenir EXACTEMENT 6 éléments (un par compétence). Chaque observation = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU).
-- "scores" doit contenir EXACTEMENT 20 entiers (un par composante, même ordre que le guide). "note" = moyenne ramenée sur 20 (arrondie à 0,5 près) cohérente avec les scores.
+- "observations" doit contenir EXACTEMENT 6 éléments (un par compétence). Chaque observation = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU). Pour une compétence sans aucune observation, écris seulement « [à compléter] ».
+- "scores" doit contenir EXACTEMENT 20 valeurs (une par composante, même ordre que le guide). "note" = moyenne des seules composantes notées, ramenée sur 20.
+${UNOBSERVED_RULES}
 - Réutilise le VOCABULAIRE et les TOURNURES du guide (jargon d'inspection officiel). N'invente aucun fait absent des notes.
 - Style sobre, neutre, sans Markdown.
 
@@ -2115,6 +2218,7 @@ ${buildJargonGuide()}`;
                 const raw = await geminiGenerateParts(parts);
                 if(!window.applyHandwrittenResult(raw)) throw new Error("Réponse IA illisible (format JSON attendu). Réessayez.");
                 notify("Rapport pré-rempli (avec note proposée). Relisez et ajustez avant d'enregistrer.", "success", 7000);
+                askVoiceMissingAuto({ fields: false });
             } catch(e) {
                 notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou passez en mode hors-ligne"), "error", 8000);
             } finally {
@@ -2538,6 +2642,7 @@ ${buildJargonGuide()}`;
                 else el.value = '';
             });
             document.querySelectorAll('input[type="radio"]').forEach(r => r.checked = false);
+            _unobserved = []; _aiMissing = [];
             document.querySelectorAll('[id^="print-val-"]').forEach(p => p.innerText = '-');
             gridData.forEach((c, idx) => { const t = document.getElementById(`obs-cat-${idx}`); if(t) t.value=''; });
             const offlineTa = document.getElementById('offline-notes'); if(offlineTa) offlineTa.value = '';
