@@ -12,8 +12,14 @@ on:
         required: true
         default: "agent-v1.0.0"
   push:
+    branches:
+      - '**'
     tags:
       - 'agent-v*'
+    # Toute modification de l'agent reconstruit la version indiquée dans agent-redaction/package.json.
+    paths:
+      - 'agent-redaction/**'
+      - '.github/workflows/agent-*.yml'
 
 permissions:
   contents: write
@@ -27,6 +33,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Tag de la release
+        id: ver
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then T="${{ github.event.inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then T="${{ github.ref_name }}"
+          else T="agent-v$(node -p "require('./package.json').version")"; fi
+          echo "tag=$T" >> "$GITHUB_OUTPUT"; echo "Tag : $T"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -77,9 +91,9 @@ jobs:
           path: agent-redaction/Agent-Redaction.apk
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Agent de rédaction ${{ github.event.inputs.tag || github.ref_name }}
+          name: Agent de rédaction ${{ steps.ver.outputs.tag }}
           body: |
             **Agent de rédaction des rapports d'inspection (Gestion)** — application indépendante.
             Notes en photo, dictée ou texte → questions sur ce qui manque → rapport au format du modèle officiel → export Word.

@@ -11,8 +11,14 @@ on:
         required: true
         default: "agent-v1.0.0"
   push:
+    branches:
+      - '**'
     tags:
       - 'agent-v*'
+    # Toute modification de l'agent reconstruit la version indiquée dans agent-redaction/package.json.
+    paths:
+      - 'agent-redaction/**'
+      - '.github/workflows/agent-*.yml'
 
 permissions:
   contents: write
@@ -26,6 +32,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Tag de la release
+        id: ver
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then T="${{ github.event.inputs.tag }}"
+          elif [[ "${{ github.ref }}" == refs/tags/* ]]; then T="${{ github.ref_name }}"
+          else T="agent-v$(node -p "require('./package.json').version")"; fi
+          echo "tag=$T" >> "$GITHUB_OUTPUT"; echo "Tag : $T"
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -42,7 +56,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+          TAG: ${{ steps.ver.outputs.tag }}
         run: |
           for i in $(seq 1 40); do
             gh api "repos/${{ github.repository }}/releases/tags/$TAG" >/dev/null 2>&1 && exit 0
@@ -51,8 +65,8 @@ jobs:
           echo "Release Android absente : elle sera créée ici."
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          tag_name: ${{ steps.ver.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          name: Agent de rédaction ${{ github.event.inputs.tag || github.ref_name }}
+          name: Agent de rédaction ${{ steps.ver.outputs.tag }}
           files: agent-redaction/Agent-Redaction-Setup.exe
           prerelease: true
