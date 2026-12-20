@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <!-- Politique de sécurité du contenu (CSP) — appliquée à la version web ; retirée de l'APK par prepare-www.mjs. -->
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.github.com https://*.githubusercontent.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://www.gstatic.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://*.gstatic.com https://api.github.com https://*.githubusercontent.com https://api.anthropic.com; frame-src 'self' https://*.firebaseapp.com https://accounts.google.com https://*.google.com; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#1d4ed8">
     <link rel="manifest" href="index.webmanifest">
@@ -210,11 +210,61 @@
     <div id="voice-missing-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
         <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-5 max-h-[85vh] overflow-y-auto">
             <h3 class="font-bold text-lg mb-1"><i class="fas fa-clipboard-question text-violet-600"></i> Compléter les informations</h3>
-            <p class="text-sm text-gray-600 mb-3">Ces informations n'ont pas été trouvées dans votre description. Complétez-les pour finaliser le rapport (laissez vide si non applicable).</p>
-            <div id="voice-missing-body" class="space-y-2"></div>
+            <div id="voice-missing-fields-wrap">
+                <p class="text-sm text-gray-600 mb-3">Ces informations n'ont pas été trouvées dans votre description. Complétez-les pour finaliser le rapport (laissez vide si non applicable).</p>
+                <div id="voice-missing-body" class="space-y-2"></div>
+                <p id="voice-missing-extra" class="hidden text-xs text-gray-500 mt-2"></p>
+            </div>
+            <div id="voice-unobs-wrap" class="hidden mt-4 pt-3 border-t">
+                <p class="text-sm font-bold text-amber-700 mb-1"><i class="fas fa-eye-slash"></i> Indicateurs sans observation</p>
+                <p class="text-xs text-gray-600 mb-3">Rien dans vos notes ne permet de noter ces indicateurs : l'IA ne leur a pas attribué de note. Répondez si vous avez l'information, sinon laissez « Non évalué ».</p>
+                <div id="voice-unobs-body" class="space-y-3"></div>
+            </div>
             <div class="flex gap-2 justify-end mt-4">
                 <button onclick="window.closeVoiceMissing()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold text-sm">Plus tard</button>
                 <button onclick="window.applyVoiceMissing()" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded font-bold text-sm">Valider</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- RÉGLAGES IA : fournisseur (Gemini / Claude), clés, questions avant rédaction -->
+    <div id="ai-settings-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-md p-5 max-h-[85vh] overflow-y-auto">
+            <h3 class="font-bold text-lg mb-3"><i class="fas fa-gear text-indigo-600"></i> Réglages IA</h3>
+            <p class="text-sm font-semibold text-gray-700 mb-1">IA utilisée pour lire les notes et rédiger</p>
+            <label class="flex items-start gap-2 text-sm mb-1"><input type="radio" name="ai-provider" value="gemini" class="mt-1"> <span><b>Gemini</b> (Google) : quota gratuit, comprend directement l'audio.</span></label>
+            <label class="flex items-start gap-2 text-sm mb-3"><input type="radio" name="ai-provider" value="claude" class="mt-1"> <span><b>Claude</b> (Anthropic) : payant à l'usage (compte avec crédit prépayé). Pour la voix, utilisez le micro du clavier, ou gardez aussi une clé Gemini qui fera la transcription.</span></label>
+            <label class="block mb-2"><span class="text-sm font-semibold text-gray-700">Clé Gemini</span> <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" class="text-xs text-blue-700 underline">obtenir</a>
+                <input id="ai-gemini-key" type="password" autocomplete="off" class="w-full border rounded px-2 py-1.5 text-sm"></label>
+            <label class="block mb-3"><span class="text-sm font-semibold text-gray-700">Clé Claude</span> <a href="https://platform.claude.com" target="_blank" rel="noopener" class="text-xs text-blue-700 underline">obtenir</a>
+                <input id="ai-claude-key" type="password" autocomplete="off" class="w-full border rounded px-2 py-1.5 text-sm"></label>
+            <label class="flex items-start gap-2 text-sm mb-2"><input type="checkbox" id="ai-ask-first" class="mt-1"> <span><b>Poser les questions avant de rédiger</b> : l'IA relève d'abord les faits et vous demande ce qui manque.</span></label>
+            <p class="text-xs text-gray-500">Les clés restent sur cet appareil. Les notes, photos et enregistrements sont envoyés au fournisseur choisi pour être traités.</p>
+            <div class="flex gap-2 justify-between mt-4">
+                <button onclick="window.clearAiKeys()" class="text-red-700 underline text-sm">Effacer les clés</button>
+                <div class="flex gap-2">
+                    <button onclick="window.closeAiSettings()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded font-bold text-sm">Annuler</button>
+                    <button onclick="window.saveAiSettings()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded font-bold text-sm">Enregistrer</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- QUESTIONS AVANT RÉDACTION (parcours guidé) -->
+    <div id="guided-modal" class="no-print hidden fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4 font-sans">
+        <div class="bg-white rounded-lg shadow-xl w-full max-w-lg p-5 max-h-[90vh] overflow-y-auto">
+            <h3 class="font-bold text-lg mb-1"><i class="fas fa-clipboard-question text-indigo-600"></i> Avant de rédiger</h3>
+            <p class="text-sm text-gray-600 mb-3">Ces points ne figurent pas dans vos notes. Répondez en quelques mots (le micro du clavier fonctionne aussi). Cochez « Non observé » si le point n'a pas été vu : il ne sera ni noté ni commenté.</p>
+            <div id="guided-id-wrap" class="hidden mb-4">
+                <p class="text-sm font-bold text-gray-700 mb-1">Identification</p>
+                <div id="guided-id-body" class="space-y-2"></div>
+            </div>
+            <p class="text-sm font-bold text-gray-700 mb-1">La séance</p>
+            <div id="guided-q-body" class="space-y-2"></div>
+            <div class="flex flex-wrap gap-2 justify-end mt-4">
+                <button onclick="window.closeGuided()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-3 py-2 rounded font-bold text-sm">Annuler</button>
+                <button onclick="window.guidedDraft(true)" class="bg-gray-500 hover:bg-gray-600 text-white px-3 py-2 rounded font-bold text-sm">Rédiger sans répondre</button>
+                <button onclick="window.guidedDraft(false)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-2 rounded font-bold text-sm">Rédiger le rapport</button>
             </div>
         </div>
     </div>
@@ -315,9 +365,10 @@
                     <input type="file" id="handwritten-camera" accept="image/*" capture="environment" class="hidden" onchange="window.handleHandwrittenFiles(event)">
                     <input type="file" id="handwritten-file" accept="image/*" multiple class="hidden" onchange="window.handleHandwrittenFiles(event)">
                     <input type="file" id="handwritten-pdf" accept="application/pdf,.pdf" class="hidden" onchange="window.handleHandwrittenFiles(event)">
-                    <label class="text-xs text-gray-700 ml-1 flex items-center gap-1 cursor-pointer" title="Décochez pour générer hors-ligne à partir de la banque"><input type="checkbox" id="ai-mode-online" checked onchange="window.toggleAiMode()"> IA en ligne (Gemini)</label>
+                    <label class="text-xs text-gray-700 ml-1 flex items-center gap-1 cursor-pointer" title="Décochez pour générer hors-ligne à partir de la banque"><input type="checkbox" id="ai-mode-online" checked onchange="window.toggleAiMode()"> IA en ligne (<span class="ai-provider-name">Gemini</span>)</label>
+                    <button type="button" onclick="window.openAiSettings()" class="text-indigo-700 hover:text-indigo-900 text-sm" title="Réglages IA : Gemini ou Claude, clés, questions avant rédaction"><i class="fas fa-gear"></i> Réglages IA</button>
                 </div>
-                <p class="text-xs text-gray-500 mt-1">En ligne : lecture par l'IA Gemini (meilleure qualité, lit aussi l'<b>écriture manuscrite</b> ; requiert Internet + clé). Hors ligne : OCR sur l'appareil avec <b>prétraitement de l'image</b> (contraste/netteté) — idéal pour le <b>texte imprimé/tapé</b> et l'<b>écriture manuscrite soignée</b> (résultats variables), puis génération à partir de la <b>banque de jargon</b>. Conseil : photo bien éclairée, à plat, sans ombre.</p>
+                <p class="text-xs text-gray-500 mt-1">En ligne : lecture par l'IA (Gemini ou Claude, au choix dans les réglages ; meilleure qualité, lit aussi l'<b>écriture manuscrite</b> ; requiert Internet + clé). Hors ligne : OCR sur l'appareil avec <b>prétraitement de l'image</b> (contraste/netteté) — idéal pour le <b>texte imprimé/tapé</b> et l'<b>écriture manuscrite soignée</b> (résultats variables), puis génération à partir de la <b>banque de jargon</b>. Conseil : photo bien éclairée, à plat, sans ombre.</p>
                 <div id="offline-notes-wrap" class="mt-2 hidden">
                     <textarea id="offline-notes" rows="3" class="w-full text-sm border rounded p-2 focus:outline-none focus:ring focus:ring-indigo-200" placeholder="Texte reconnu des notes (modifiable) — ou saisissez/collez ici vos notes brutes, puis cliquez sur Analyser…"></textarea>
                     <button type="button" id="btn-analyze-offline" onclick="window.analyzeNotesOffline()" class="mt-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-bolt"></i> Analyser (hors ligne) → remplir le rapport</button>
@@ -331,6 +382,7 @@
                     <button type="button" id="btn-voice" onclick="window.toggleVoiceRecord()" class="bg-violet-600 hover:bg-violet-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-microphone"></i> Dicter (AR/FR)</button>
                     <span id="voice-timer" class="text-sm font-mono text-violet-800 hidden">00:00</span>
                     <button type="button" id="btn-voice-analyze" onclick="window.buildReportFromText()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded text-sm font-bold shadow"><i class="fas fa-wand-magic-sparkles"></i> Rédiger le rapport (IA)</button>
+                    <button type="button" onclick="window.openAiSettings()" class="text-violet-700 hover:text-violet-900 text-sm" title="Réglages IA"><i class="fas fa-gear"></i> <span class="ai-provider-name">Gemini</span></button>
                 </div>
                 <p class="text-xs text-gray-500 mt-1">Décrivez oralement la visite en <b>arabe ou en français</b> (enseignant, classe, nombre d'élèves, leçon, date, déroulement, points forts/faibles…). L'IA transcrit, rédige le rapport complet (description, observations, note, synthèse), <b>remplit les champs</b> et vous <b>demande ce qui manque</b>. Requiert Internet + clé API Gemini.</p>
                 <textarea id="voice-transcript" rows="3" class="mt-2 w-full text-sm border rounded p-2 focus:outline-none focus:ring focus:ring-violet-200" placeholder="La transcription apparaîtra ici (modifiable). Vous pouvez aussi écrire/coller directement votre description, puis cliquer « Rédiger le rapport (IA) »."></textarea>
@@ -365,7 +417,7 @@
 
             <!-- NATURE DE LA VISITE (centré, sans cadre) -->
             <p class="text-center font-bold text-base my-3">Nature de la visite :
-                <select id="input-nature" class="border-b border-gray-400 focus:outline-none bg-transparent font-bold">
+                <select id="input-nature" class="border-b border-gray-400 focus:outline-none bg-transparent font-bold" onchange="window.calculateScore && window.calculateScore()">
                     <option value="Inspection">Inspection</option>
                     <option value="Assistance">Assistance</option>
                     <option value="Accompagnement">Accompagnement</option>
@@ -433,11 +485,12 @@
 
             <!-- PIED DE PAGE -->
             <div class="mt-4 flex justify-between items-end">
-                <div class="w-1/3"><p class="font-bold text-lg border-2 border-black p-2 inline-block">Note : <input type="number" step="0.01" min="0" max="20" id="final-score-display" class="w-20 text-center font-bold focus:outline-none bg-transparent" placeholder="--" oninput="window.onScoreManualEdit()"> / 20</p>
+                <div class="w-1/3"><p class="font-bold text-lg border-2 border-black p-2 inline-block">Note : <input type="number" step="0.01" min="0" max="20" id="final-score-display" class="w-20 text-center font-bold focus:outline-none bg-transparent" placeholder="--" oninput="window.onScoreManualEdit(); window.hideScoreCheck && window.hideScoreCheck()"> / 20</p>
                     <div class="no-print text-xs mt-1 flex items-center gap-2 font-sans">
                         <span id="score-mode" class="text-gray-400"><i class="fas fa-calculator"></i> Note calculée auto. — <span class="text-blue-600"><i class="fas fa-pen"></i> cliquez dans le champ pour la modifier</span></span>
                         <button type="button" onclick="window.resetAutoScore()" id="score-auto-btn" class="hidden text-blue-600 underline"><i class="fas fa-rotate-left"></i> recalculer</button>
                     </div>
+                    <div id="score-ai-check" class="no-print hidden text-xs mt-1 p-2 rounded border border-amber-300 bg-amber-50 text-amber-800 font-sans max-w-xs"></div>
                 </div>
                 <div class="w-1/3 text-center"><p>Fait à : <input type="text" id="footer-place-inspector" class="w-32 text-center border-b border-black focus:outline-none bg-transparent" value=""></p><p class="mt-1">le : <input type="text" id="footer-date-inspector" class="w-36 text-center focus:outline-none bg-transparent" value="     /     /       "></p><p class="font-bold mt-5">Signature de l'inspecteur (trice)</p></div>
                 <div class="w-1/3 text-right"><p>Lu et reçu copie conforme</p><p>Fait à : <input type="text" id="footer-place-teacher" class="w-32 text-center border-b border-black focus:outline-none bg-transparent" value=""></p><p class="mt-1">le : <input type="text" id="footer-date-teacher" class="w-36 text-center focus:outline-none bg-transparent" value="     /     /       "></p><p class="font-bold mt-5">Signature de l'enseignant(e)</p></div>
@@ -556,7 +609,7 @@
                     <span class="font-bold text-gray-700"><i class="fas fa-book"></i> Banque de phrases (observations &amp; recommandations)</span>
                     <span id="bank-status" class="text-xs text-gray-400">banque par défaut</span>
                 </div>
-                <p class="text-xs text-gray-500 mb-3">Le langage généré pour les <b>observations</b> et les <b>recommandations</b> provient d'un fichier JSON éditable. Exportez-le, ajoutez vos propres formulations (plusieurs variantes possibles par niveau 0–5), puis ré-importez-le. Une variante est choisie au hasard à chaque génération.</p>
+                <p class="text-xs text-gray-500 mb-3">Le langage généré pour les <b>observations</b> et les <b>recommandations</b> provient d'un fichier JSON éditable. Exportez-le, ajoutez vos propres formulations (plusieurs variantes possibles par niveau 0–5), puis ré-importez-le. La variante retenue dépend du dossier (enseignant, date, établissement, classe) : un même dossier donne toujours le même texte.</p>
                 <div class="flex gap-2 flex-wrap">
                     <button onclick="window.exportPhraseBank()" class="bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded text-xs font-bold shadow"><i class="fas fa-download"></i> Exporter (JSON)</button>
                     <button onclick="document.getElementById('bank-import-file').click()" class="bg-purple-600 hover:bg-purple-700 text-white px-3 py-1.5 rounded text-xs font-bold shadow"><i class="fas fa-upload"></i> Importer (JSON)</button>
@@ -594,8 +647,8 @@
         const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.5-flash-lite", "gemini-flash-latest"];
 
         // ---------- MISE À JOUR AUTOMATIQUE (Windows + Android) ----------
-        const APP_VERSION = '1.32.1';          // version web/Windows (tags v*)
-        const ANDROID_VERSION = '1.32.1';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
+        const APP_VERSION = '1.33.0';          // version web/Windows (tags v*)
+        const ANDROID_VERSION = '1.33.0';      // version APK Android (tags android-v*) — alignée sur APP_VERSION
         const REPO_RELEASES_API = 'https://api.github.com/repos/haythembenjima/rapports/releases/latest';
         const REPO_RELEASES_LIST = 'https://api.github.com/repos/haythembenjima/rapports/releases?per_page=30';
         function isNewerVersion(remote, local){
@@ -1069,75 +1122,131 @@
         window.autoResize = function(t) { if(t){ t.style.height='auto'; t.style.height=t.scrollHeight+'px'; } };
 
         // --- DICTIONNAIRE JARGON OFFICIEL ET ENRICHI ---
+        // Banque d'observations : une phrase complète par constat, dans le style des rapports 2026/27.
+        // Jetons d'accord : {ens} / {Ens} = l'enseignant(e), {e} = « e » au féminin.
+        // Une variante qui commence par [mot1|mot2] n'est retenue que si la description de la séance
+        // contient l'un de ces mots : les constats très précis n'apparaissent que s'ils ont été décrits.
         const commentsDB = {
-            'org-1': { 0:["l'absence totale de traces écrites de préparation","une absence totale de préparation des leçons (planning, cours scientifique, fiches…)"], 1:["une préparation limitée à la simple résolution des exercices","une préparation de la leçon non satisfaisante","des fiches pédagogiques mal préparées"], 2:["des fiches pédagogiques manquant de précision","une préparation de la séance insuffisante","l'absence des fiches pédagogiques lors de la séance"], 3:["une préparation du cours acceptable et méthodique","une préparation des cours acceptable"], 4:"une préparation soignée et des objectifs clairement définis", 5:"une planification pédagogique rigoureuse" },
-            'org-2': { 0:["un cahier de textes non présenté","un cahier de textes vide"], 1:"un cahier de textes qui n'est pas à jour", 2:"un remplissage irrégulier du cahier nécessitant plus de rigueur", 3:["une tenue régulière du cahier de textes","une tenue du cahier de textes à jour mais dont la présentation est à améliorer"], 4:"un cahier de textes bien tenu", 5:"une tenue exemplaire du cahier" },
-            'org-3': { 0:"aucune trace de correction sur les cahiers des élèves", 1:["un contrôle très rare et superficiel des cahiers","des cahiers d'élèves non contrôlés"], 2:"un suivi irrégulier des cahiers", 3:["un suivi régulier des travaux des apprenants","des cahiers d'élèves à contrôler davantage","des cahiers d'élèves à contrôler et à viser"], 4:["un contrôle sérieux et attentif","des cahiers d'élèves bien tenus nécessitant un contrôle plus régulier"], 5:"un suivi rigoureux et systématique" },
-            'org-4': { 0:"un retard critique compromettant l'achèvement du programme", 1:["une progression très lente","un retard nécessitant l'élaboration d'un planning détaillé"], 2:["un retard constaté nécessitant un réajustement","un retard constaté dans la progression du programme"], 3:"une progression normale", 4:["une bonne gestion du temps didactique","une évolution des cours conforme aux programmes officiels et à la charge horaire","un avancement constaté dans la progression du programme"], 5:"une réalisation optimale du programme" },
-            'mai-1': { 0:"une langue d'enseignement inadaptée", 1:["un débit d'expression très rapide et des erreurs linguistiques","une faible maîtrise de la langue d'enseignement (maladresses linguistiques fréquentes)","un manque dans la maîtrise de la langue d'enseignement (amalgame entre l'arabe et le français)"], 2:["des phrases parfois incorrectement construites","une maîtrise moyenne de la langue d'enseignement"], 3:["une maîtrise satisfaisante de la langue","une maîtrise acceptable de la langue d'enseignement","une langue d'enseignement simple et adaptée au niveau des élèves","une maîtrise de la langue acceptable malgré quelques maladresses d'expression"], 4:["une évolution en classe avec beaucoup d'aisance","une bonne maîtrise de la langue d'enseignement"], 5:"une élocution impeccable" },
-            'mai-2': { 0:["des erreurs scientifiques lourdes","des objectifs non conformes au programme officiel"], 1:"des erreurs scientifiques d'inattention", 2:["une exactitude scientifique qui nécessite plus de rigueur","une maîtrise des connaissances non satisfaisante","des connaissances conformes au programme mais présentées de façon peu claire"], 3:["une maîtrise acceptable des contenus","des connaissances conformes au programme officiel","une maîtrise des connaissances globalement acceptable, des développements plus clairs étant requis","des connaissances conformes au programme dont certaines notions méritent une explication plus approfondie"], 4:["une maîtrise solide des concepts","des connaissances exactes et adaptées au niveau des élèves","une bonne maîtrise des connaissances"], 5:"une expertise scientifique indéniable" },
-            'mai-3': { 0:"une absence de transposition didactique", 1:["une approche didactique peu adaptée au niveau des élèves","une maîtrise insuffisante de la didactique de la discipline"], 2:["un effort de didactisation qui reste perfectible","une transposition didactique insuffisante","une transposition didactique passable"], 3:["une démarche didactique adéquate","une transposition didactique acceptable"], 4:"une illustration des concepts par des exemples pertinents", 5:"une excellente maîtrise didactique" },
-            'ing-1': { 0:"une démarche purement transmissive et une monopolisation de la parole", 1:["un manque d'implication des élèves","un très faible degré d'intégration des compétences, aggravé par l'absence d'interactivité entre élèves"], 2:["une démarche reposant en grande partie sur la transmission","une démarche reposant sur la participation collective au détriment de l'autonomie des élèves","le recours à une méthode pédagogique passive","une démarche strictement guidée et un enseignement uniforme ne tenant pas compte de l'hétérogénéité de la classe"], 3:["une bonne volonté à développer les savoirs","l'adoption d'une méthode active dont la démarche reste à améliorer"], 4:["un travail guidé réalisé avec le concours des élèves","l'adoption d'une méthode active fondée sur le dialogue avec les apprenants"], 5:"une ingénierie remarquable centrant l'apprentissage sur l'élève" },
-            'ing-2': { 0:"des méthodes inadaptées aux objectifs", 1:["le recours fréquent à la dictée sans explications","un faible niveau d'adéquation entre l'approche pédagogique et les objectifs"], 2:"un choix méthodologique manquant de variété", 3:"une utilisation correcte des méthodes actives", 4:"une diversification efficace des approches", 5:"l'application d'une démarche inductive" },
-            'ing-3': { 0:"une absence de fil conducteur logique", 1:"un rythme accéléré relevant de l'agitation", 2:"des explications longues et ennuyeuses", 3:"un scénario pédagogique cohérent", 4:"un travail bien articulé", 5:"une scénarisation captivante" },
-            'ing-4': { 0:["une absence d'utilisation de supports","un tableau non exploité comme il se doit (absence de zones : plan, démonstrations, lexique) et des TIC inexistantes"], 1:["un usage excessif des documents polycopiés","un tableau non maîtrisé et une absence d'exploitation des TIC","un tableau non exploité de façon réfléchie (tableaux mal présentés, absence de calcul justificatif)"], 2:["un tableau qui n'est pas exploité convenablement","une exploitation insatisfaisante du tableau (absence de plan et d'espace réservé aux calculs)"], 3:["des supports variés et pertinents","une exploitation satisfaisante du tableau","des supports variés à enrichir davantage"], 4:["une bonne intégration didactique","des supports variés et adaptés aux objectifs de la séance"], 5:"une schématisation claire et expressive au tableau" },
-            'ges-1': { 0:"un espace classe désorganisé", 1:"une disposition peu propice aux échanges", 2:"une organisation spatiale classique", 3:"une gestion correcte de l'espace", 4:"un aménagement favorisant l'interaction", 5:"une optimisation de l'espace" },
-            'ges-2': { 0:"une classe complètement effacée", 1:["une participation très timide","des techniques d'animation insatisfaisantes"], 2:"des techniques d'animation à revoir", 3:["une classe vivante","des techniques d'animation satisfaisantes mais à améliorer","des techniques d'animation acceptables mais à améliorer"], 4:["des techniques d'animation remarquables","des élèves motivés qui répondent positivement aux interpellations"], 5:["une dynamique de groupe excellente","une parfaite maîtrise de la classe, des techniques d'animation remarquables et une personnalité très influente positivement"] },
-            'ges-3': { 0:"un climat tendu", 1:["une communication à sens unique","une gestion de la classe insatisfaisante"], 2:"une relation correcte mais parfois distante", 3:["de bons rapports avec les élèves","une gestion de la classe satisfaisante"], 4:"une gestion bienveillante", 5:["une personnalité très influente positivement","l'installation d'une relation de confiance et de bienveillance et une communication efficace"] },
-            'eva-1': { 0:"une absence totale d'évaluation", 1:"l'utilisation de questions fermées favorisant la mémorisation", 2:["une focalisation excessive sur l'aspect technique","une importance insuffisante accordée à l'évaluation diagnostique","une exploitation peu efficace des évaluations diagnostique et formative"], 3:"un usage correct des évaluations", 4:["une conception satisfaisante des sujets","des devoirs bien présentés et conformes au programme officiel","le recours aux différents types d'évaluation"], 5:"un dispositif complet d'évaluation" },
-            'eva-2': { 0:"aucune prise en compte des difficultés des élèves", 1:"l'absence d'un compte rendu détaillé", 2:"quelques tentatives de remédiation ponctuelles", 3:"des dispositifs de remédiation fonctionnels", 4:["une attention ciblée accordée aux élèves en difficulté","une bonne exploitation des erreurs commises par les élèves"], 5:"un traitement de l'erreur judicieusement exploité" },
-            'eva-3': { 0:["des épreuves non conformes","un contrôle continu non respecté (épreuves non conformes aux recommandations)"], 1:"des irrégularités de forme et de fond", 2:"un respect partiel des normes", 3:"des épreuves conformes", 4:["des évaluations bien construites","un devoir de contrôle bien présenté, conforme au programme officiel et adapté au niveau des élèves","des devoirs élaborés conformément aux instructions officielles et adaptés au niveau des élèves"], 5:"une qualité docimologique irréprochable" },
-            'pro-1': { 0:["un refus manifeste de formation","une absence de participation aux séances de formation"], 1:"un faible intérêt pour le développement professionnel", 2:["une participation passive aux journées de formation","un besoin de tirer un plus grand profit des séances de formation"], 3:["une assiduité régulière aux sessions de formation","une assistance aux séances de formation à mieux exploiter","de bonnes intentions pédagogiques et une grande disposition à la formation"], 4:["un investissement sérieux avec un impact positif","une assiduité régulière aux sessions de formation et un travail accompli avec soin"], 5:"une démarche très active d'autoformation" },
-            'pro-2': { 0:"aucune initiative", 1:"une routine installée", 2:"quelques efforts timides d'innovation", 3:"une participation active à la vie de l'établissement", 4:"une force de proposition indéniable", 5:"un profil innovant" },
-            'pro-3': { 0:["une incapacité à remettre en question ses pratiques","une absence du sens de l'écoute et un refus de mettre en œuvre les recommandations"], 1:"des difficultés à analyser objectivement ses réussites ou échecs", 2:"un début d'analyse réflexive à approfondir", 3:"une capacité d'auto-évaluation correcte", 4:["une ouverture remarquable aux conseils","une attitude d'écoute positive et une analyse réflexive très satisfaisante","une ouverture à la critique et une volonté de s'engager dans une démarche de développement professionnel"], 5:"une posture de praticien réflexif" }
+            'org-1': { 0:["Aucune préparation écrite n'a été présentée : ni fiche pédagogique, ni planning, ni cours scientifique.","Absence de préparation pédagogique : pas de fiches pédagogiques, pas de cours scientifique ni de planning."], 1:["La préparation se limite à la résolution des exercices, sans fiche pédagogique ni scénario.","Les fiches pédagogiques ne sont pas conformes au travail présenté ; elles sont mal présentées et peu exploitées."], 2:["Les fiches pédagogiques manquent de précision : les tâches de {ens} et celles des élèves, les consignes et la durée des étapes n'y figurent pas.","Les fiches pédagogiques n'étaient pas disponibles lors de la séance."], 3:["La préparation de la séance est acceptable ; les fiches gagneraient à préciser la durée de chaque étape.","Les fiches pédagogiques sont présentes et conformes à la séance observée, sans scénario détaillé."], 4:["La préparation est soignée et les objectifs de la séance sont clairement formulés.","Les fiches pédagogiques sont complètes : étapes, consignes et durées y sont prévues."], 5:"La préparation est rigoureuse (fiches détaillées, objectifs mesurables, répartition du temps) et elle est effectivement suivie pendant la séance." },
+            'org-2': { 0:["Le cahier de textes n'a pas été présenté.","Le cahier de textes n'est pas rempli."], 1:"Le cahier de textes n'est pas à jour : les dernières séances n'y sont pas consignées.", 2:"Le cahier de textes est rempli de façon irrégulière, sans indication systématique des objectifs.", 3:["Le cahier de textes est à jour, mais sa présentation est à améliorer (séparation des séances et des mois, objectifs).","Le cahier de textes est à jour mais non conforme, sur le plan de la forme, aux recommandations en vigueur."], 4:["Le cahier de textes est à jour et bien tenu.","Le cahier de textes est à jour ; les objectifs et les travaux donnés y figurent."], 5:"Le cahier de textes est tenu avec soin et à jour, objectifs et travaux à faire compris." },
+            'org-3': { 0:"Les cahiers des élèves ne portent aucune trace de contrôle.", 1:["Les cahiers des élèves ne sont pas contrôlés : ils comportent des fautes d'orthographe et des erreurs non corrigées.","[trous|à trous] Les cahiers des élèves sont visés mais non contrôlés : fautes d'orthographe, graphiques mal présentés et synthèses à trous, alors que la synthèse doit être élaborée par les élèves eux-mêmes.","[dict] Les cahiers des élèves ne sont pas contrôlés et comportent beaucoup de fautes, les réponses étant dictées par {ens}."], 2:"Les cahiers des élèves sont visés de façon irrégulière ; plusieurs erreurs n'y sont pas relevées.", 3:["Les cahiers des élèves sont suivis, mais le contrôle doit être plus régulier.","Les cahiers des élèves sont visés ; leur contrôle reste à approfondir (orthographe, présentation des tableaux et des graphiques)."], 4:"Les cahiers des élèves sont contrôlés sérieusement et régulièrement.", 5:"Les cahiers des élèves sont contrôlés régulièrement, visés et annotés ; les erreurs y sont relevées et corrigées." },
+            'org-4': { 0:"Le retard accumulé compromet l'achèvement du programme.", 1:"La progression est très lente ; un planning détaillé est nécessaire pour rattraper le retard.", 2:["Un retard est constaté dans la progression du programme.","Le planning est approximatif : le nombre de séances prévu ne correspond pas à celui consigné dans le cahier de textes."], 3:["La progression dans l'exécution du programme est normale.","La progression est conforme à la répartition annuelle."], 4:"La progression est conforme au programme officiel et à la charge horaire.", 5:"Le programme est exécuté conformément à la répartition annuelle, avec du temps réservé à la consolidation." },
+            'mai-1': { 0:"La langue d'enseignement est inadaptée et gêne la compréhension des élèves.", 1:["L'expression orale comporte de nombreuses fautes et la voix est peu audible.","La langue d'enseignement est mal maîtrisée : amalgame fréquent entre l'arabe et le français et maladresses d'expression."], 2:["La langue d'enseignement est simple, mais des fautes d'accord et un amalgame entre l'arabe et le français sont relevés.","Le débit de parole est monotone et certaines phrases sont mal construites."], 3:["La langue d'enseignement est simple et adaptée au niveau des élèves, malgré quelques maladresses d'expression.","La maîtrise de la langue d'enseignement est acceptable."], 4:"{Ens} s'exprime avec aisance, dans une langue correcte et adaptée aux élèves.", 5:"L'expression est claire et correcte, avec un débit adapté à la classe." },
+            'mai-2': { 0:["Des erreurs scientifiques importantes ont été relevées au cours de la séance.","Les contenus traités ne sont pas conformes au programme officiel."], 1:["Des erreurs scientifiques ont été relevées et n'ont pas été corrigées.","[tva|actualis|périmé] Les supports utilisés ne sont pas actualisés : les taux de TVA en vigueur ne sont pas appliqués et les dates des exercices ne sont pas mises à jour."], 2:["Les connaissances sont conformes au programme mais présentées de façon peu claire.","[mécanique] La maîtrise des connaissances n'est pas satisfaisante : la séance se limite au calcul mécanique, sans approfondissement des notions ni explication de leur sens."], 3:["Les connaissances communiquées sont conformes au programme officiel.","Les connaissances sont conformes au programme ; certaines notions méritent une explication plus approfondie."], 4:"Les connaissances sont exactes et adaptées au niveau des élèves.", 5:["Les contenus sont maîtrisés avec sûreté, y compris face aux questions imprévues des élèves.","Les connaissances sont exactes, bien hiérarchisées et reliées à des situations réelles de gestion."] },
+            'mai-3': { 0:["Les notions ne sont ni construites ni mises en relation avec les prérequis des élèves.","Le contenu est présenté tel quel, sans transposition didactique."], 1:["Aucune notion n'est expliquée : ni le comment ni le pourquoi des calculs ne sont abordés.","[contexte|contextualis] Le cas n'est pas placé dans son contexte, ce qui nuit à la compréhension des élèves."], 2:["La transposition didactique est passable : les notions sont énoncées plus qu'elles ne sont construites.","[anticip|erreur|erron] La transposition didactique reste insuffisante : l'erreur n'est pas exploitée comme levier d'apprentissage et la construction du savoir est court-circuitée par l'anticipation des réponses."], 3:["La démarche didactique est adéquate.","[+prérequis|+rappel] La transposition didactique est acceptable ; le rappel des prérequis est réinvesti dans l'activité."], 4:"Les notions sont illustrées par des exemples tirés de l'environnement des élèves.", 5:"Les notions sont amenées à partir de situations concrètes, puis reprises en synthèse avec les élèves." },
+            'ing-1': { 0:"La démarche est purement transmissive : {ens} fait tout à la place des élèves, qui se contentent de recopier les réponses.", 1:["Les élèves sont peu impliqués : ils recopient les réponses sans échange.","[travail personnel] L'élève passe au tableau sans son travail personnel et sans accompagnement ; la correction se limite à la transcription des réponses.","[dict] Les réponses sont dictées par {ens} et recopiées par les élèves, sans échange."], 2:["La démarche repose sur la participation collective, au détriment de l'autonomie des élèves.","[groupe] Le travail en groupes est mal exploité : aucune durée n'est fixée et {ens}, au lieu de guider les élèves, leur fournit les réponses."], 3:["{Ens} adopte une méthode active, mais les réponses des élèves sont encore souvent anticipées.","[groupe] Le travail en groupes constitue un atout ; il reste à fixer des consignes et une durée pour chaque tâche."], 4:["Les élèves sont associés à la construction du savoir à travers un dialogue guidé.","[+pourquoi|+explication] Après un temps de réflexion, les élèves expliquent au tableau le comment et le pourquoi de leurs réponses."], 5:"La démarche est centrée sur l'élève : les élèves cherchent, proposent et corrigent eux-mêmes." },
+            'ing-2': { 0:"Les méthodes employées ne sont pas adaptées aux objectifs de la séance.", 1:["Les objectifs de la séance ne sont ni clairs ni mesurables.","[protocole|répète] Le même protocole se répète pour chaque question, sans mise en situation ni phase de recherche."], 2:["Une seule méthode est employée pendant toute la séance.","Les objectifs de la séance sont formulés de façon vague."], 3:"Les méthodes actives sont utilisées correctement.", 4:"Les méthodes varient selon les phases de la séance (découverte, application, synthèse).", 5:"Une démarche inductive est bien conduite, des exemples vers la règle." },
+            'ing-3': { 0:"Absence de scénario pédagogique précisant les tâches de {ens} et celles des élèves, les consignes et la durée de chaque étape.", 1:["Les activités s'enchaînent sans liaison ni synthèse.","[minutes] La gestion du temps n'est pas maîtrisée : une grande partie de l'activité prévue reste à traiter en fin de séance."], 2:["Le passage d'une activité à l'autre se fait sans liaison et sans synthèse partielle.","[trous|à trous] La synthèse est distribuée à trous au lieu d'être élaborée avec les élèves."], 3:"Le scénario pédagogique est cohérent ; la synthèse de chaque partie reste à faire avec les élèves.", 4:"Les étapes sont bien articulées et les transitions claires.", 5:"Le déroulement est bien construit et maintient l'attention des élèves jusqu'à la fin de la séance." },
+            'ing-4': { 0:"Le tableau n'est pas organisé (ni plan, ni lexique, ni espace de calcul) et les TIC ne sont pas exploitées.", 1:["Le tableau est mal exploité : écriture peu lisible, tableaux de calcul mal présentés et sans intitulé, aucune utilisation des couleurs.","Les supports ne sont ni contextualisés ni adaptés au niveau des élèves."], 2:["L'exploitation du tableau est insatisfaisante (absence de plan et d'espace réservé aux calculs) et les TIC ne sont pas exploitées.","[deux tableaux|seul tableau|un seul des] Le tableau est partiellement exploité : un seul des tableaux de la salle est utilisé, la partie lexique est pauvre et aucune synthèse partielle n'y figure."], 3:["Le tableau est organisé (plan, développement, lexique), mais la partie lexique reste pauvre.","Les supports sont adaptés ; les TIC pourraient servir à présenter les tableaux et les graphiques."], 4:["Les supports sont variés et adaptés aux objectifs de la séance.","Le tableau est bien organisé et lisible."], 5:"Le tableau est clair et structuré, et les TIC sont utilisées à bon escient." },
+            'ges-1': { 0:"L'espace de la classe est désorganisé.", 1:["La disposition de la salle ne permet pas les échanges.","{Ens} ne se déplace pas et ne suit pas le travail des élèves."], 2:"La disposition de la salle permet de se déplacer, mais les déplacements restent sans pertinence pédagogique (pas de suivi du travail des élèves).", 3:"La disposition de la salle est acceptable et permet de circuler entre les rangs.", 4:["L'aménagement de la salle favorise les échanges ; {ens} circule et accompagne le travail des élèves.","[groupe] L'aménagement de la salle est adapté au travail en groupes ; {ens} circule entre les groupes et accompagne leur travail."], 5:"L'espace est bien exploité : disposition adaptée au travail prévu et suivi constant des élèves." },
+            'ges-2': { 0:"Aucune technique d'animation n'est mise en œuvre durant la séance.", 1:["La participation des élèves est très faible.","[compris] La vérification de la compréhension se limite à la question « avez-vous compris ? »."], 2:"Les techniques d'animation sont à revoir : pas de consignes précises, pas de durée, pas de mise en commun des productions.", 3:["La classe est vivante, mais la parole reste concentrée sur quelques élèves.","[groupe] Les techniques d'animation sont acceptables mais méritent d'être améliorées : fixer des consignes et une durée pour chaque tâche, faire présenter et confronter les productions des groupes."], 4:"Les élèves sont motivés et répondent volontiers aux sollicitations.", 5:"La participation est large et spontanée." },
+            'ges-3': { 0:"Le climat de la classe est tendu.", 1:["La communication est quasi absente : aucun échange n'a lieu, ni entre les élèves ni avec {ens}.","[audible|voix] La communication est défaillante : la voix est peu audible et les élèves sont peu sollicités."], 2:["Les échanges entre élèves sont rares et ne sont pas exploités.","[groupe] La communication est réelle au sein des groupes, mais aucun échange n'est organisé en classe entière pour confronter les réponses."], 3:"La relation avec les élèves est bonne ; les échanges entre élèves restent à développer.", 4:"La communication est à la fois bienveillante et ferme.", 5:"Une relation de confiance est installée et la communication est efficace." },
+            'eva-1': { 0:"Aucune évaluation n'a été menée durant la séance.", 1:"Aucune évaluation diagnostique ni formative n'a été menée : pas de rappel des prérequis, pas de vérification de l'atteinte des objectifs.", 2:["L'évaluation reste limitée : aucune évaluation formative n'a été constatée pour vérifier l'atteinte des objectifs.","[+prérequis|+rappel] Une évaluation diagnostique est menée à travers le rappel des prérequis, mais aucune évaluation formative n'a été constatée."], 3:"Des évaluations formatives ponctuent la séance, sans vérification systématique après chaque partie.", 4:"Les évaluations diagnostique et formative sont présentes et exploitées.", 5:"Les évaluations diagnostique, formative et sommative sont bien articulées entre elles." },
+            'eva-2': { 0:"Aucune remédiation n'a été constatée : les erreurs des élèves ne sont pas exploitées.", 1:["Les erreurs des élèves ne sont pas exploitées et ne donnent lieu à aucune remédiation.","[efface|erron|réécri|remplac] L'erreur n'est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse, ce qui prive la classe d'une occasion de remédiation."], 2:"Quelques tentatives de remédiation ponctuelles sont relevées, sans analyse des erreurs avec la classe.", 3:"Les erreurs sont corrigées, mais rarement analysées avec les élèves.", 4:"Les erreurs des élèves sont exploitées et donnent lieu à une remédiation.", 5:"Les erreurs des élèves sont reprises en classe et servent de point de départ à la remédiation." },
+            'eva-3': { 0:"Les devoirs de contrôle ne sont pas conformes aux recommandations officielles.", 1:["Le devoir de contrôle ne respecte pas le principe de la difficulté croissante et le cas ne comporte pas de fil conducteur.","[hors chapitre|relève pas du chapitre|relèvent pas du chapitre] Le devoir de contrôle comporte des notions qui ne relèvent pas du chapitre étudié."], 2:["Les épreuves ne respectent que partiellement les recommandations officielles.","Le devoir de contrôle repose surtout sur des calculs mécaniques et ne prépare pas l'élève à l'analyse et à la prise de décision."], 3:["Le devoir de contrôle est conforme au programme et respecte le principe de la difficulté croissante ; sa présentation reste à améliorer.","Les devoirs sont conformes au programme ; le fil conducteur des cas traités mérite plus d'attention."], 4:"Les devoirs sont bien présentés, conformes au programme officiel et adaptés au niveau des élèves.", 5:"Les épreuves sont bien calibrées (difficulté progressive, barème détaillé, durée adaptée)." },
+            'pro-1': { 0:"{Ens} ne participe pas aux séances de formation.", 1:"{Ens} manifeste peu d'intérêt pour la formation.", 2:"{Ens} assiste aux séances de formation, mais celles-ci n'ont pas de répercussion visible sur ses pratiques de classe.", 3:"{Ens} assiste aux réunions et aux séances de formation ; leurs acquis restent à mieux réinvestir en classe.", 4:"{Ens} suit les séances de formation et en réinvestit les acquis en classe.", 5:"Une autoformation régulière se voit dans le renouvellement des supports et des activités." },
+            'pro-2': { 0:"Aucune initiative ni innovation n'a été constatée.", 1:"Les pratiques sont reconduites d'une séance à l'autre sans renouvellement.", 2:"Quelques efforts d'innovation, encore timides, sont relevés.", 3:"{Ens} propose quelques activités et supports au-delà du manuel.", 4:"{Ens} fait des propositions concrètes au sein de l'équipe pédagogique.", 5:"Des initiatives pédagogiques personnelles sont relevées (projets, clubs, supports conçus pour la classe)." },
+            'pro-3': { 0:"Lors de l'entretien, {ens} n'a pas reconnu les insuffisances relevées.", 1:"Lors de l'entretien, {ens} a eu du mal à analyser sa propre séance.", 2:"Lors de l'entretien, {ens} a reconnu une partie des insuffisances relevées.", 3:"Lors de l'entretien, {ens} s'est montré{e} à l'écoute et a pris note des remarques formulées.", 4:"Lors de l'entretien, {ens} a identifié de {soi}-même ses principales insuffisances et les moyens d'y remédier.", 5:"Lors de l'entretien, {ens} a analysé sa séance avec lucidité et proposé spontanément des pistes d'amélioration." }
         };
 
         const recoDB = {
-            'org-1': ["préparer rigoureusement les fiches pédagogiques","préparer ses séances (fiches, planning, synthèse…)","se munir de ses fiches pédagogiques lors de la séance","fixer pour chaque séance des objectifs clairs","préparer la fiche séance comme il se doit","fixer un objectif clair, réalisable et mesurable pour chaque partie de la leçon"],
-            'org-2': ["formuler clairement les objectifs sur le cahier de textes","soigner la présentation du cahier de textes","tenir le cahier de textes conformément aux directives administratives"],
-            'org-3': ["contrôler davantage les cahiers des élèves","contrôler et viser régulièrement les cahiers des élèves"],
-            'org-4': ["veiller à l'exécution du programme sans retard","rattraper le retard accusé dans la progression du programme","préparer une répartition pédagogique détaillée pour chaque classe"],
-            'mai-1': ["surveiller les expressions et éviter le métalangage","contrôler le langage d'enseignement, donner à sa voix des nuances variées et avoir un débit de parole adapté","faire varier sa voix et circuler entre les rangs pour intéresser le maximum des élèves"],
-            'mai-2': ["veiller à l'exactitude des connaissances dispensées","bien préparer les exemples pour éviter toute confusion","se documenter davantage pour éviter les erreurs scientifiques","expliquer davantage les concepts","varier les exemples pour mieux illustrer les notions","bien préparer les questions pour éviter toute confusion"],
-            'mai-3': "faire émerger les représentations des élèves sans se contenter de donner la bonne réponse",
-            'ing-1': ["laisser l'initiative aux élèves et ne pas anticiper les réponses","accorder un temps de réflexion suffisant aux élèves avant de passer à la correction","céder la parole aux élèves pour s'exprimer et favoriser l'autonomie des apprenants","éviter la participation collective au profit du travail individuel","prendre en compte les savoirs antérieurs et les représentations des apprenants","laisser l'initiative aux élèves, ne pas anticiper les réponses et éviter la monopolisation de la parole","rendre les élèves autonomes et plus impliqués"],
-            'ing-2': ["appliquer une démarche inductive (partir des exemples pour généraliser)","adopter une démarche pédagogique pertinente","modifier autant que de besoin ses pratiques d'enseignement","adopter une démarche interactive"],
-            'ing-3': ["élaborer au préalable un plan de discussion cohérent","faire une synthèse après chaque partie de la leçon","bien gérer le temps alloué à chaque étape de la séance","établir le bilan des acquis après chaque partie de la leçon","préparer le compte rendu de la correction en relevant les erreurs commises"],
-            'ing-4': ["recourir à la schématisation des notions pour éviter les développements longs","exploiter judicieusement le tableau","faire un choix judicieux et traiter des activités riches et contextualisées","varier et enrichir les supports, les contextualiser et les adapter au niveau des élèves","exploiter les TIC pour gagner du temps et faciliter l'apprentissage","exploiter de façon plus claire et lisible le tableau"],
-            'ges-1': ["aménager l'espace classe pour favoriser les échanges","occuper l'espace et circuler entre les rangées"],
-            'ges-2': ["varier les techniques d'animation (jeu de rôles, etc.)","améliorer les techniques d'animation et impliquer davantage les élèves dans l'enrichissement de la leçon","favoriser les échanges inter-élèves","éviter la monopolisation de la parole et l'anticipation des réponses","développer la participation et la coopération entre élèves","veiller à donner la parole de manière équilibrée et équitable dans la classe","faire participer la plus grande partie de la classe à l'enrichissement de la leçon","mieux organiser la participation des élèves"],
-            'ges-3': ["réduire la monopolisation de la parole","gérer les échanges et les conflits socio-cognitifs","gérer davantage les discussions en classe"],
-            'eva-1': ["viser la consolidation à travers la correction des devoirs","accorder plus d'importance à l'évaluation diagnostique et exploiter l'évaluation formative"],
-            'eva-2': ["prendre en considération l'hétérogénéité des élèves","exploiter l'erreur dans le processus d'apprentissage","évaluer les acquis des élèves après chaque étape afin de les consolider","exploiter les erreurs commises par les élèves pour la remédiation","annoter les copies des élèves pour leur permettre de se corriger","permettre à l'élève de saisir son erreur pour s'auto-corriger sans le brusquer"],
-            'eva-3': ["se conformer aux recommandations officielles afférentes à la consistance des épreuves","éviter le travail purement mécanique et la redondance des calculs et favoriser la prise de décisions","respecter le principe de difficultés croissantes dans les épreuves","se conformer aux recommandations relatives au contrôle continu","accorder plus d'importance au fil conducteur des cas traités"],
-            'pro-1': ["tirer meilleur profit du contenu des séances de formation","se documenter davantage"],
-            'pro-2': "faire preuve de plus d'initiative pédagogique",
-            'pro-3': ["analyser d'une façon continue ses pratiques professionnelles","avoir le sens de l'écoute et s'impliquer dans son travail et dans les tâches de formation"]
+            'org-1': ["préparer ses séances : planning, fiches pédagogiques et scénario précisant les tâches de l'enseignant et des élèves, les consignes et la durée de chaque étape","préparer ses séances comme il se doit (planning, fiches pédagogiques, cours scientifique, scénario pédagogique, corrigé des activités)","formuler des objectifs clairs et mesurables pour chaque séance et se munir de ses fiches pédagogiques"],
+            'org-2': ["soigner la forme du cahier de textes (séparation des séances et des mois, objectifs de chaque séance)","mettre le cahier de textes en conformité avec les recommandations de forme","consigner chaque séance dans le cahier de textes le jour même"],
+            'org-3': ["contrôler régulièrement les cahiers des élèves (orthographe, présentation des tableaux et des graphiques)","contrôler et viser régulièrement les cahiers des élèves et faire corriger les erreurs relevées"],
+            'org-4': ["établir un planning réaliste et rattraper le retard accusé dans la progression du programme","préparer une répartition annuelle détaillée pour chaque classe et la confronter régulièrement au cahier de textes"],
+            'mai-1': ["soigner l'expression orale (prononciation, accords) et éviter l'amalgame entre l'arabe et le français","éviter l'amalgame des deux langues et varier le débit de parole","[audible|voix] soigner l'expression orale et rendre la voix plus audible"],
+            'mai-2': ["vérifier les définitions et les calculs avant la séance pour éviter les erreurs scientifiques","expliquer le sens des notions, au-delà du calcul mécanique","[tva|actualis|périmé] actualiser les supports d'apprentissage et d'évaluation (taux de TVA en vigueur, dates des exercices)"],
+            'mai-3': ["expliquer le comment et le pourquoi de chaque notion, en s'appuyant sur un rappel des prérequis","construire les notions avec les élèves à partir de leurs prérequis au lieu de leur donner directement la réponse","[contexte|contextualis] contextualiser le cas étudié avant de passer aux calculs"],
+            'ing-1': ["accorder un temps de travail personnel avant le passage au tableau et laisser les élèves construire les réponses","laisser l'initiative aux élèves, ne pas anticiper les réponses et éviter la monopolisation de la parole","[travail personnel] exiger le travail personnel des élèves avant le passage au tableau","[groupe] mieux exploiter le travail en groupes : fixer une durée, guider les élèves sans leur donner les réponses, faire présenter et confronter les productions des groupes"],
+            'ing-2': ["formuler des objectifs clairs et mesurables et adopter une démarche active centrée sur l'élève","varier les méthodes selon l'objectif de chaque phase de la séance","appliquer une démarche inductive (partir des exemples pour généraliser)"],
+            'ing-3': ["élaborer la synthèse avec les élèves et l'inscrire au tableau après chaque partie de la leçon","faire la liaison entre les activités et une synthèse après chaque partie de la leçon","[trous|à trous] élaborer la synthèse avec les élèves, l'inscrire au tableau et éviter les synthèses à trous","[minutes] mieux gérer le temps de la séance en fixant une durée à chaque étape"],
+            'ing-4': ["organiser le tableau (plan, développement lisible, lexique) et intégrer les TIC","améliorer l'exploitation du tableau (plan, lexique, couleurs, lisibilité, présentation des tableaux de calcul) et intégrer les TIC","choisir des activités riches et contextualisées, adaptées au niveau des élèves","[deux tableaux|seul tableau|un seul des] enrichir la partie lexique, exploiter tous les tableaux de la salle et intégrer les TIC"],
+            'ges-1': ["circuler entre les rangs et suivre le travail des élèves, au tableau comme à leur place","aménager la salle pour faciliter le travail en groupes et les échanges"],
+            'ges-2': ["fixer des consignes et une durée pour chaque tâche, puis faire présenter et confronter les productions","faire participer le plus grand nombre d'élèves et éviter l'anticipation des réponses","[compris] vérifier la compréhension par des questions ciblées, au-delà de la simple question « avez-vous compris ? »"],
+            'ges-3': ["organiser des échanges en classe entière pour confronter les réponses et gérer les conflits socio-cognitifs","favoriser les échanges entre élèves et entre les élèves et l'enseignant"],
+            'eva-1': ["intégrer des évaluations formatives après chaque partie de l'activité","intégrer des évaluations formatives pour vérifier l'atteinte des objectifs de chaque étape","[sans rappel|aucun rappel|pas de rappel] commencer la séance par un rappel et une vérification des prérequis, et intégrer des évaluations formatives"],
+            'eva-2': ["exploiter l'erreur : faire analyser la réponse erronée par l'élève et ses camarades avant de construire la réponse exacte","prévoir des activités de remédiation à partir des erreurs relevées","[efface|réécri|orthographe] suivre le travail de l'élève au tableau, corriger les fautes d'orthographe et de calcul, et exploiter les erreurs au lieu de les effacer"],
+            'eva-3': ["concevoir des devoirs respectant le principe de la difficulté croissante, articulés autour d'un fil conducteur et privilégiant les questions de réflexion","éviter les calculs mécaniques et répétitifs dans les devoirs et favoriser l'analyse et la prise de décision","[hors chapitre|relève pas du chapitre|relèvent pas du chapitre] concevoir des devoirs articulés autour d'un fil conducteur et limités aux notions du chapitre"],
+            'pro-1': ["réinvestir les acquis des séances de formation dans ses pratiques de classe","se documenter sur les points du programme qui posent problème (manuels, guides pédagogiques, ressources de l'inspection)"],
+            'pro-2': ["proposer ses propres supports ou activités au lieu de s'en tenir au manuel","participer aux travaux de l'équipe disciplinaire"],
+            'pro-3': ["analyser ses séances après coup pour repérer ce qui a fonctionné et ce qui reste à revoir","s'appuyer sur les remarques de l'entretien pour faire évoluer ses pratiques"]
         };
 
         // ---------- BANQUE DE PHRASES ÉDITABLE (observations + recommandations) ----------
-        // Chaque valeur peut être une chaîne OU un tableau de variantes (choisies au hasard).
+        // Chaque valeur peut être une chaîne OU un tableau de variantes.
+        // Le choix de la variante est déterministe : il dépend du dossier (enseignant, date,
+        // établissement, classe) et de l'indicateur. Un même dossier donne donc toujours le même texte,
+        // ce qui évite qu'une réimpression ou une régénération change les formulations.
         // L'utilisateur peut exporter / éditer / importer un JSON qui surcharge les valeurs par défaut.
         const PHRASES_KEY = 'phrases_custom_v1';
         let CUSTOM_BANK = {};
         try { CUSTOM_BANK = JSON.parse(localStorage.getItem(PHRASES_KEY) || '{}') || {}; } catch(e) { CUSTOM_BANK = {}; }
 
-        function pickVariant(v) {
-            if(Array.isArray(v)) { const a = v.filter(x => x && String(x).trim()); return a.length ? a[Math.floor(Math.random()*a.length)] : ''; }
-            return v ? String(v) : '';
+        function dossierSeed() {
+            const g = id => { const el = document.getElementById(id); return el ? String(el.value || '').trim().toLowerCase() : ''; };
+            return [g('input-teacher'), g('input-date'), g('input-establishment'), g('input-class')].join('|');
+        }
+        // Hachage FNV-1a 32 bits : stable d'un navigateur à l'autre, sans dépendance.
+        function hashStr(str) {
+            let h = 0x811c9dc5;
+            for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+            return h >>> 0;
+        }
+        // key distingue les emplacements (ex. 'obs:org-1:3') pour que deux indicateurs d'un même dossier
+        // ne tombent pas systématiquement sur la même position de variante.
+        // Texte de la description, sans accents ni majuscules : sert à retenir les variantes conditionnelles.
+        function normCond(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+        function lessonText() { const el = document.getElementById('desc-lesson'); return normCond(el ? el.value : ''); }
+        // Un mot-clé « +mot » ne compte que s'il n'est pas nié juste avant (sans, aucun, pas de, ni).
+        function keywordHit(txt, kw) {
+            const affirm = kw.startsWith('+');
+            const k = normCond(affirm ? kw.slice(1) : kw).trim();
+            if(!k) return false;
+            let i = txt.indexOf(k);
+            while(i >= 0) {
+                if(!affirm) return true;
+                const before = txt.slice(Math.max(0, i - 25), i);
+                if(!/(sans|aucun|aucune|pas d[eu']?|ni)\s+(\S+\s+){0,2}$/.test(before)) return true;
+                i = txt.indexOf(k, i + k.length);
+            }
+            return false;
+        }
+        // Variante « [mot1|mot2] texte » : retenue seulement si la description contient un des mots.
+        // Elle est alors préférée aux variantes générales, puisqu'elle colle à ce qui a été observé.
+        function splitCond(x) {
+            const m = String(x).match(/^\s*\[([^\]]+)\]\s*([\s\S]*)$/);
+            return m ? { kws: m[1].split('|'), text: m[2] } : { kws: null, text: String(x) };
+        }
+        function pickVariant(v, key) {
+            const all = (Array.isArray(v) ? v : [v]).filter(x => x && String(x).trim()).map(splitCond);
+            if(!all.length) return '';
+            const txt = lessonText();
+            const cond = all.filter(o => o.kws && o.kws.some(k => keywordHit(txt, k)));
+            const pool = cond.length ? cond : all.filter(o => !o.kws);
+            if(!pool.length) return '';
+            return pool[hashStr(dossierSeed() + '#' + (key || '')) % pool.length].text;
+        }
+        // Accord en genre des phrases de la banque : {ens}, {Ens}, {il}, {Il}, {e}, {soi}.
+        function applyGender(t) {
+            if(!t) return t;
+            const g = genderTokens();
+            return String(t)
+                .replace(/\{ens\}/g, g.article).replace(/\{Ens\}/g, g.f ? "L'enseignante" : "L'enseignant")
+                .replace(/\{il\}/g, g.pronoun).replace(/\{Il\}/g, g.Pronoun)
+                .replace(/\{soi\}/g, g.f ? 'elle' : 'lui').replace(/\{e\}/g, g.f ? 'e' : '');
         }
         function hasVal(v){ return v !== undefined && v !== null && !(Array.isArray(v) && v.filter(x=>x&&String(x).trim()).length===0) && !(typeof v==='string' && !v.trim()); }
         // Observation pour un indicateur à un niveau donné (custom prioritaire, sinon défaut)
         function obsPhrase(id, score) {
             const c = CUSTOM_BANK.observations && CUSTOM_BANK.observations[id] ? CUSTOM_BANK.observations[id][score] : undefined;
             const v = hasVal(c) ? c : (commentsDB[id] ? commentsDB[id][score] : '');
-            return pickVariant(v);
+            return applyGender(pickVariant(v, 'obs:' + id + ':' + score));
         }
         // Recommandation pour un indicateur (custom prioritaire, sinon défaut)
         function recoPhrase(id) {
             const c = CUSTOM_BANK.recommandations ? CUSTOM_BANK.recommandations[id] : undefined;
             const v = hasVal(c) ? c : recoDB[id];
-            return pickVariant(v);
+            return applyGender(pickVariant(v, 'reco:' + id));
         }
         function updateBankStatus() {
             const el = document.getElementById('bank-status'); if(!el) return;
@@ -1165,7 +1274,7 @@
                 recommandations[item.id] = Array.isArray(rbase) ? rbase : [rbase];
             }));
             const out = {
-                "_aide": "Ajoutez autant de variantes que vous voulez dans chaque liste. Niveaux : 0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent. Une variante est tirée au hasard. Conservez la structure et réimportez ce fichier.",
+                "_aide": "Ajoutez autant de variantes que vous voulez dans chaque liste. Niveaux : 0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent. La variante retenue dépend du dossier (enseignant, date, établissement, classe) : un même dossier donne toujours le même texte. Une observation = une phrase complète (elle devient un tiret du rapport). {ens} et {Ens} donnent « l'enseignant(e) », {e} ajoute « e » au féminin. Une variante qui commence par [mot1|mot2] n'est retenue que si la description de la séance contient l'un de ces mots (+mot : le mot ne doit pas être précédé de « sans », « aucun », « pas de »). Conservez la structure et réimportez ce fichier.",
                 "_indicateurs": legend,
                 "observations": observations,
                 "recommandations": recommandations
@@ -1205,6 +1314,19 @@
             notify("Banque de phrases réinitialisée.", "info");
         };
 
+        // Met une phrase de la banque sous forme de puce : majuscule initiale, point final.
+        function asBullet(t) {
+            let x = String(t || '').trim();
+            if(!x) return '';
+            x = x.charAt(0).toUpperCase() + x.slice(1);
+            if(!/[.!?»)]$/.test(x)) x += '.';
+            else if(/[»)]$/.test(x) && !/[.!?][»)]$/.test(x)) x += '.';
+            return '- ' + x;
+        }
+
+        // Observations d'une compétence, sur le modèle des rapports 2026/27 :
+        // un tiret par constat (dans l'ordre des composantes), une invitation pour les composantes
+        // faibles (note ≤ 2), puis la phrase de clôture « Globalement, … ».
         window.updateCategoryObservation = function(catIndex) {
             const cat = gridData[catIndex];
             const txtArea = document.getElementById(`obs-cat-${catIndex}`);
@@ -1231,46 +1353,21 @@
             });
 
             if(allRated && itemsData.length > 0) {
-                let positives = itemsData.filter(i => i.score >= 3 && i.text).map(i => i.text);
-                let negatives = itemsData.filter(i => i.score < 3 && i.text).map(i => i.text);
+                const g = genderTokens();
+                const lines = itemsData.filter(i => i.text).map(i => asBullet(i.text));
 
-                // 1) ARGUMENTS (constats)
-                let sentence = "";
-                let intro = "Concernant " + cat.cat.toLowerCase() + ", on relève ";
-                if (cat.id === "mai") intro = "Au niveau de la maîtrise disciplinaire, on note ";
-                if (cat.id === "ges") intro = "Pour la gestion de la classe, on observe ";
-                if (cat.id === "pro") intro = "Sur le plan professionnel, on souligne ";
-
-                if (negatives.length === 0) {
-                    sentence = intro + joinWithCommas(positives) + ".";
-                } else if (positives.length === 0) {
-                    sentence = intro + joinWithCommas(negatives) + ".";
-                } else if (positives.length >= negatives.length) {
-                    sentence = `Bien que l'on observe ${joinWithCommas(positives)}, on relève cependant ${joinWithCommas(negatives)}.`;
-                } else {
-                    const negJoined = joinWithCommas(negatives);
-                    const deLiaison = /^[aàâäeéèêëiîïoôöuùûühyœæ]/i.test(negJoined) ? "d'" : "de ";
-                    sentence = `Malgré ${joinWithCommas(positives)}, la prestation souffre malheureusement ${deLiaison}${negJoined}.`;
+                // Invitation : une seule, pour la composante la plus faible (note ≤ 2), comme dans les rapports.
+                // Pas d'invitation pour le parcours professionnel, qui relève de l'entretien.
+                let recs = cat.id === 'pro' ? [] : itemsData.filter(i => i.score <= 2).sort((x, y) => x.score - y.score)
+                    .map(i => recoPhrase(i.id)).filter(Boolean);
+                recs = recs.slice(0, 1);
+                if (recs.length) {
+                    const art = g.article.charAt(0).toUpperCase() + g.article.slice(1);
+                    lines.push(`${art} est ${g.f ? 'invitée' : 'invité'} à ${joinEt(recs)}.`);
                 }
+                lines.push(categoryAppreciation(cat.id, itemsData));
 
-                const parts = [ sentence.charAt(0).toUpperCase() + sentence.slice(1) ];
-
-                // Toutes les compétences : on ajoute propositions + appréciation générale (comme dans les fiches)
-                {
-                    const g = genderTokens();
-                    // 2) PROPOSITIONS : recommandations pour les composantes à améliorer (note <= 3)
-                    let recs = itemsData.filter(i => i.score <= 3).map(i => recoPhrase(i.id)).filter(Boolean);
-                    recs = [...new Set(recs)].slice(0, 3);
-                    if (recs.length) {
-                        const art = g.article.charAt(0).toUpperCase() + g.article.slice(1);
-                        parts.push(`${art} est ${g.f ? 'invitée' : 'invité'} à ${joinEt(recs)}.`);
-                    }
-                    // 3) APPRÉCIATION GÉNÉRALE
-                    const avg = itemsData.reduce((a, i) => a + i.score, 0) / itemsData.length;
-                    parts.push(categoryAppreciation(cat.id, avg));
-                }
-
-                txtArea.value = parts.filter(Boolean).join(' ');
+                txtArea.value = lines.filter(Boolean).join('\n');
                 window.autoResize(txtArea);
             }
         }
@@ -1281,23 +1378,38 @@
             const c = arr.slice(); const last = c.pop();
             return c.join(", ") + " et " + last;
         }
-        // Appréciation générale d'une compétence selon le niveau moyen (adjectifs au féminin)
-        function categoryAppreciation(catId, avg) {
-            let q;
-            if (avg < 2) q = "insuffisante";
-            else if (avg < 3) q = "passable";
-            else if (avg < 4) q = "acceptable";
-            else if (avg < 4.5) q = "satisfaisante";
-            else q = "remarquable";
+        // Qualificatif selon le niveau moyen, tel qu'employé dans les rapports :
+        // n'est pas satisfaisant / passable / acceptable / satisfaisant / très satisfaisant.
+        function qualif(avg, fem, plur) {
+            const e = (fem ? 'e' : '') + (plur ? 's' : '');
+            const etre = plur ? 'sont' : 'est';
+            if (avg < 2) return `${plur ? 'ne sont pas' : "n'est pas"} satisfaisant${e}`;
+            if (avg < 3) return `${etre} passable${plur ? 's' : ''}`;
+            if (avg < 4) return `${etre} acceptable${plur ? 's' : ''}`;
+            if (avg < 4.5) return `${etre} satisfaisant${e}`;
+            return `${etre} très satisfaisant${e}`;
+        }
+        // Phrase de clôture d'une compétence. items : [{id, score}] ou moyenne (ancien appel).
+        function categoryAppreciation(catId, items) {
+            const list = Array.isArray(items) ? items : null;
+            const avgOf = arr => arr.reduce((a, i) => a + i.score, 0) / arr.length;
+            const avg = list ? avgOf(list) : Number(items) || 0;
+            // Maîtrise : connaissances et didactique jugées séparément quand elles divergent.
+            if (catId === 'mai' && list) {
+                const k = list.find(i => i.id === 'mai-2'), d = list.find(i => i.id === 'mai-3');
+                if (k && d && qualif(k.score, true) !== qualif(d.score, true)) {
+                    return `Globalement, la maîtrise des connaissances ${qualif(k.score, true)} ; la maîtrise de la didactique de la discipline ${qualif(d.score, true)}.`;
+                }
+            }
             const lead = {
-                org: "Globalement, l'organisation du travail est",
-                mai: "Dans l'ensemble, la maîtrise des connaissances et de la didactique de la discipline est",
-                ing: "D'une façon générale, l'ingénierie de l'apprentissage est",
-                ges: "Globalement, la gestion de la classe est",
-                eva: "Globalement, l'évaluation est",
-                pro: "Sur le plan professionnel, l'implication est"
-            };
-            return `${lead[catId] || "Globalement, cette compétence est"} ${q}.`;
+                org: ["l'organisation du travail", true, false],
+                mai: ["la maîtrise des connaissances et de la didactique de la discipline", true, false],
+                ing: ["l'ingénierie de l'apprentissage", true, false],
+                ges: ["la gestion de la classe", true, false],
+                eva: ["les pratiques d'évaluation", true, true],
+                pro: ["l'engagement professionnel", false, false]
+            }[catId] || ["cette compétence", true, false];
+            return `Globalement, ${lead[0]} ${qualif(avg, lead[1], lead[2])}.`;
         }
 
         function joinWithCommas(arr) {
@@ -1324,7 +1436,11 @@
             const sEl = document.getElementById('final-score-display');
             if(sEl && !manualScore) {
                 const score = count > 0 ? (total / (count * 5)) * 20 : 0;
-                sEl.value = count > 0 ? score.toFixed(2) : '';
+                // Visite d'accompagnement : pas de note dans le rapport (comme dans les rapports réels).
+                // La note issue de la grille reste consultable au survol ; on peut aussi la saisir.
+                const accomp = /accompagnement/i.test((document.getElementById('input-nature') || {}).value || '');
+                sEl.value = (count > 0 && !accomp) ? score.toFixed(2) : '';
+                sEl.title = (count > 0 && accomp) ? `Accompagnement : note laissée vide. Indication d'après la grille : ${score.toFixed(2)} / 20` : '';
             }
         };
 
@@ -1346,6 +1462,7 @@
             const b = document.getElementById('score-auto-btn');
             if(m) { m.innerHTML = '<i class="fas fa-calculator"></i> Note calculée auto. — <span class="text-blue-600"><i class="fas fa-pen"></i> cliquez dans le champ pour la modifier</span>'; m.classList.replace('text-orange-600', 'text-gray-400'); }
             if(b) b.classList.add('hidden');
+            if(window.hideScoreCheck) window.hideScoreCheck();
             window.calculateScore();
             window.saveDraft();
         };
@@ -1653,8 +1770,151 @@
             }
             throw lastErr || new Error("Échec de génération");
         }
-        async function geminiGenerate(prompt) { return geminiREST([prompt]); }
-        async function geminiGenerateParts(parts) { return geminiREST(parts); }
+        async function geminiGenerate(prompt) { return aiGenerateParts([prompt]); }
+        async function geminiGenerateParts(parts) { return aiGenerateParts(parts); }
+
+        // ---------- FOURNISSEUR D'IA : Gemini (défaut, quota gratuit) ou Claude (option payante) ----------
+        // Les deux clés restent sur l'appareil (localStorage) ; elles ne sont jamais envoyées ailleurs
+        // qu'au fournisseur concerné. Tous les appels IA de l'app passent par aiGenerateParts().
+        const CLAUDE_MODEL = 'claude-opus-5-5';
+        function aiProvider(){ return localStorage.getItem('ai_provider') === 'claude' ? 'claude' : 'gemini'; }
+        function aiProviderLabel(){ return aiProvider() === 'claude' ? 'Claude' : 'Gemini'; }
+        function aiAskFirst(){ return localStorage.getItem('ai_ask_first') !== '0'; }
+
+        async function getClaudeKey() {
+            const stored = localStorage.getItem('user_claude_key');
+            if(stored) return stored;
+            const key = await uiPrompt("Veuillez entrer votre clé API Claude (console Anthropic : https://platform.claude.com) :");
+            if(key && key.trim()) { localStorage.setItem('user_claude_key', key.trim()); return key.trim(); }
+            throw new Error("Clé API manquante");
+        }
+
+        // Réduit une image (photo de 8 à 12 Mpx) en JPEG ≤ 2000 px : Claude refuse les images de plus de 5 Mo.
+        function shrinkImageB64(b64, mime, maxSide = 2000){
+            return new Promise((res) => {
+                const img = new Image();
+                img.onload = () => {
+                    const k = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+                    const c = document.createElement('canvas');
+                    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    res({ data: c.toDataURL('image/jpeg', 0.85).split(',')[1], mime: 'image/jpeg' });
+                };
+                img.onerror = () => res({ data: b64, mime });   // format illisible ici : on envoie tel quel
+                img.src = `data:${mime};base64,${b64}`;
+            });
+        }
+
+        async function claudeREST(parts) {
+            const key = await getClaudeKey();
+            const blocks = [], texts = [];
+            for(const p of parts){
+                if(typeof p === 'string'){ texts.push({ type: 'text', text: p }); continue; }
+                const mime = (p.inlineData.mimeType || '').toLowerCase();
+                if(mime === 'application/pdf'){
+                    blocks.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: p.inlineData.data } });
+                } else if(mime.startsWith('image/')){
+                    const im = await shrinkImageB64(p.inlineData.data, mime);
+                    blocks.push({ type: 'image', source: { type: 'base64', media_type: im.mime, data: im.data } });
+                } else {
+                    throw new Error("Claude ne lit pas ce type de fichier (" + mime + ").");
+                }
+            }
+            const body = JSON.stringify({
+                model: CLAUDE_MODEL,
+                max_tokens: 16000,
+                output_config: { effort: 'medium' },
+                fallbacks: 'default',      // en cas de refus de sécurité, l'API relance sur un autre modèle
+                messages: [{ role: 'user', content: [...blocks, ...texts] }]   // images d'abord, consignes ensuite
+            });
+            let r;
+            try {
+                r = await fetch('https://api.anthropic.com/v1/messages', {
+                    method: 'POST',
+                    headers: {
+                        'content-type': 'application/json',
+                        'x-api-key': key,
+                        'anthropic-version': '2023-06-01',
+                        'anthropic-beta': 'server-side-fallback-2026-07-01',
+                        // Appel direct depuis l'appareil, avec la clé personnelle de l'utilisateur.
+                        'anthropic-dangerous-direct-browser-access': 'true'
+                    },
+                    body
+                });
+            } catch(e) { throw new Error("Connexion à Claude impossible. Vérifiez Internet."); }
+            if(!r.ok){
+                let detail = ''; try { const j = await r.json(); detail = j?.error?.message || ''; } catch(_) {}
+                if(r.status === 401) throw new Error("Clé API Claude invalide. Corrigez-la dans « Réglages IA ».");
+                if(r.status === 400 && /credit balance/i.test(detail)) throw new Error("Crédit Claude épuisé : rechargez votre compte sur la console Anthropic, ou repassez sur Gemini dans « Réglages IA ».");
+                if(r.status === 429) throw new Error("Trop de demandes envoyées à Claude. Réessayez dans une minute.");
+                if(r.status === 529 || r.status >= 500) throw new Error("Claude est momentanément surchargé. Réessayez dans quelques instants.");
+                throw new Error(`Claude ${r.status}${detail ? ' : ' + detail.slice(0,160) : ''}`);
+            }
+            const j = await r.json();
+            if(j.stop_reason === 'refusal') throw new Error("Claude a refusé de traiter cette demande.");
+            const text = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('').trim();
+            if(!text) throw new Error("Réponse IA vide.");
+            return text;
+        }
+
+        // Claude ne comprend pas l'audio : on transcrit d'abord avec Gemini si une clé Gemini existe.
+        async function transcribeAudioParts(parts){
+            const out = [];
+            for(const p of parts){
+                if(typeof p !== 'string' && /^audio\//i.test(p.inlineData.mimeType || '')){
+                    if(!localStorage.getItem('user_gemini_key')) throw new Error("Claude ne comprend pas l'audio. Dictez plutôt avec le micro du clavier Android dans la zone de texte, ou ajoutez une clé Gemini dans « Réglages IA » pour la transcription.");
+                    notify("Transcription de l'audio (Gemini)…", "info", 4000);
+                    const tr = (await geminiREST(["Transcris fidèlement cet enregistrement (arabe et/ou français), sans résumer ni reformuler. Réponds uniquement par la transcription.", p])).trim();
+                    const tt = document.getElementById('voice-transcript');
+                    if(tt && !tt.value.trim()) tt.value = tr;
+                    out.push(`Transcription de la description orale : "${tr.replace(/"/g, "'")}"`);
+                } else out.push(p);
+            }
+            return out;
+        }
+
+        async function aiGenerateParts(parts){
+            if(aiProvider() === 'claude'){
+                if(parts.some(p => typeof p !== 'string' && /^audio\//i.test(p.inlineData.mimeType || ''))) parts = await transcribeAudioParts(parts);
+                return claudeREST(parts);
+            }
+            return geminiREST(parts);
+        }
+
+        // ----- Fenêtre « Réglages IA » -----
+        window.openAiSettings = function(){
+            document.querySelectorAll('input[name="ai-provider"]').forEach(r => { r.checked = (r.value === aiProvider()); });
+            const g = document.getElementById('ai-gemini-key'), c = document.getElementById('ai-claude-key');
+            g.value = ''; c.value = '';
+            g.placeholder = localStorage.getItem('user_gemini_key') ? 'Clé enregistrée (laisser vide pour la garder)' : 'Collez votre clé Gemini';
+            c.placeholder = localStorage.getItem('user_claude_key') ? 'Clé enregistrée (laisser vide pour la garder)' : 'Collez votre clé Claude';
+            document.getElementById('ai-ask-first').checked = aiAskFirst();
+            document.getElementById('ai-settings-modal').classList.remove('hidden');
+        };
+        window.closeAiSettings = function(){ document.getElementById('ai-settings-modal').classList.add('hidden'); };
+        window.saveAiSettings = function(){
+            const prov = document.querySelector('input[name="ai-provider"]:checked')?.value || 'gemini';
+            const g = document.getElementById('ai-gemini-key').value.trim();
+            const c = document.getElementById('ai-claude-key').value.trim();
+            if(g) localStorage.setItem('user_gemini_key', g);
+            if(c) localStorage.setItem('user_claude_key', c);
+            localStorage.setItem('ai_provider', prov);
+            localStorage.setItem('ai_ask_first', document.getElementById('ai-ask-first').checked ? '1' : '0');
+            refreshAiLabels();
+            window.closeAiSettings();
+            notify(`Réglages enregistrés : IA ${aiProviderLabel()}.`, "success");
+        };
+        window.clearAiKeys = function(){
+            localStorage.removeItem('user_gemini_key'); localStorage.removeItem('user_claude_key');
+            window.openAiSettings();
+            notify("Clés API effacées de cet appareil.", "info");
+        };
+        window.resetClaudeKey = function(){ localStorage.removeItem('user_claude_key'); notify("Clé API Claude effacée.", "info"); };
+        function refreshAiLabels(){
+            document.querySelectorAll('.ai-provider-name').forEach(el => { el.textContent = aiProviderLabel(); });
+        }
+        document.addEventListener('DOMContentLoaded', refreshAiLabels);
+        refreshAiLabels();
 
         window.improveDescription = async function() {
             const t = document.getElementById('desc-lesson');
@@ -1662,7 +1922,7 @@
             const btn = event?.currentTarget;
             if(btn){ btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
             try {
-                const prompt = `Tu es inspecteur(trice) de l'enseignement. Reformule la description suivante du déroulement d'une séance pédagogique dans un style administratif d'inspection : factuel, neutre, à la 3e personne, au présent, sans jugement de valeur. Conserve la chronologie des phases (mise en situation, développement, synthèse, évaluation). Réponds uniquement par le texte reformulé, sans titre ni mise en forme Markdown.\n\nTexte brut : "${t.value}"`;
+                const prompt = `Tu es inspecteur(trice) de l'enseignement. Reformule la description suivante du déroulement d'une séance pédagogique dans un style administratif d'inspection : factuel, neutre, à la 3e personne, au présent, sans jugement de valeur. Suis la structure : situation de la séance dans le programme (chapitre, section, activité), entrée en séance, puis « Le protocole suivi tout au long de la séance : » et ce que font concrètement l'enseignant et les élèves, enfin ce qui manque, dit comme un fait. N'ajoute aucune phase ni aucun fait absent du texte brut. Réponds uniquement par le texte reformulé, sans titre ni mise en forme Markdown.\n\nTexte brut : "${t.value}"`;
                 t.value = await geminiGenerate(prompt);
                 window.autoResize(t);
                 window.saveDraft();
@@ -1690,8 +1950,10 @@
                  const prompt = `Tu es inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). Rédige une synthèse d'inspection formelle et concise pour ${civ} ${nom}.
 Contraintes :
 - Accorde systématiquement le texte au genre indiqué (${g.f ? "féminin : enseignante, elle" : "masculin : enseignant, il"}).
-- Structure en 3 parties : 1) une introduction de 2 phrases mettant en avant les principaux atouts ; 2) une liste de recommandations à l'infinitif (puces avec « - ») ; 3) une courte conclusion d'encouragement adaptée au niveau de la note.
+- Nature de la visite : ${(document.getElementById('input-nature')||{}).value || 'non précisée'}.
+- Ne reprends que des constats présents dans les observations ci-dessous ; n'en invente aucun.
 - Style administratif, sobre, sans Markdown (pas de **gras**, pas de titres #).
+${STYLE_RAPPORT}
 Données :\n${ctx}`;
                  const txt = document.getElementById('global-comment');
                  txt.value = await geminiGenerate(prompt);
@@ -1706,16 +1968,29 @@ Données :\n${ctx}`;
         // ---------- IA MULTIMODALE : NOTES MANUSCRITES -> RAPPORT ----------
         // (geminiGenerateParts est défini plus haut : appel REST avec parts mixtes texte + images)
 
+        // Style attendu, tiré des rapports d'inspection 2026/27 (exemple anonymisé).
+        const STYLE_RAPPORT = `STYLE ATTENDU (modèle des rapports récents de l'inspecteur) :
+- Description : situer la séance (chapitre, section, activité traitée), dire comment elle commence (rappel des prérequis ou non), puis « Le protocole suivi tout au long de la séance : » et décrire concrètement ce que font l'enseignant et les élèves (qui passe au tableau, ce qui se passe quand la réponse est fausse). Terminer par ce qui manque, dit comme un fait (« Aucun échange n'a lieu… »). Pas de jugement dans la description. Ne pas inventer de phases (mise en situation, synthèse…) qui n'ont pas eu lieu.
+- Observations : une ligne par constat, chaque ligne commençant par « - ». Un constat = un fait observé, puis si utile son effet sur l'apprentissage. Un point fort peut précéder une réserve (« … constitue un atout. Toutefois, … »). Ajouter si besoin « L'enseignant(e) est invité(e) à … ». Dernière ligne, sans tiret : « Globalement, [la compétence] est [n'est pas satisfaisante | passable | acceptable | satisfaisante]. »
+- Parcours professionnel : s'appuyer sur l'entretien qui suit la séance (ce que l'enseignant a reconnu, son attitude).
+- Synthèse : commencer directement par « Après discussion, il est recommandé à [M./Mme Nom] de : », puis 6 à 11 recommandations à l'infinitif, une par ligne commençant par « - », précises et chacune rattachée à un constat (ordre : préparation, démarche, erreur et évaluation, synthèse, tableau et TIC, cahiers, langue). Finir par 2 ou 3 phrases : attitude pendant l'entretien, priorités ; si la note est basse ou s'il s'agit d'un accompagnement : « Une prochaine visite permettra d'apprécier la mise en œuvre de ces recommandations. »
+- À éviter : superlatifs, formules creuses (« optimiser la qualité de l'enseignement », « efficacité certaine », « recommandations qui lui sont prodiguées », « modifier autant que de besoin ses pratiques »), affirmations non observées.
+Exemple de bloc d'observations (Évaluation) :
+- Une évaluation diagnostique est menée en début de séance à travers le rappel des prérequis.
+- Aucune évaluation formative n'a été constatée : l'atteinte des objectifs n'est pas vérifiée après chaque partie de l'activité.
+- L'erreur n'est pas exploitée : la réponse erronée est remplacée par la réponse exacte sans analyse, ce qui prive la classe d'une occasion de remédiation.
+Globalement, les pratiques d'évaluation sont passables.`;
+
         // Construit un guide de jargon (extrait de la banque) pour orienter le style de l'IA
         function buildJargonGuide() {
             let s = '';
             gridData.forEach((cat, idx) => {
                 s += `${idx}. ${cat.cat}\n   Composantes : ${cat.items.map(i => i.label).join(' ; ')}\n`;
                 const frags = [];
-                cat.items.forEach(it => { [1,3,5].forEach(lv => { const v = commentsDB[it.id] && commentsDB[it.id][lv]; if(v){ const x = Array.isArray(v)?v[0]:v; if(x) frags.push(x); } }); });
+                cat.items.forEach(it => { [1,3,5].forEach(lv => { const v = commentsDB[it.id] && commentsDB[it.id][lv]; if(v){ const x = Array.isArray(v)?v[0]:v; if(x) frags.push(applyGender(splitCond(x).text)); } }); });
                 s += `   Tournures : ${frags.slice(0,5).join(' ; ')}\n`;
                 const recs = [];
-                cat.items.forEach(it => { const r = recoDB[it.id]; if(r) recs.push(Array.isArray(r)?r[0]:r); });
+                cat.items.forEach(it => { const r = recoDB[it.id]; if(r) recs.push(applyGender(splitCond(Array.isArray(r)?r[0]:r).text)); });
                 s += `   Recommandations : ${recs.slice(0,4).join(' ; ')}\n`;
             });
             return s;
@@ -1734,12 +2009,73 @@ Données :\n${ctx}`;
         function setIndicatorScoresDisplay(scores) {
             let k = 0;
             gridData.forEach(c => c.items.forEach(it => {
-                const v = Number(scores[k++]);
-                if(v >= 0 && v <= 5){
+                const raw = scores[k++];
+                const v = Number(raw);
+                const p = document.getElementById(`print-val-${it.id}`);
+                if(raw !== null && raw !== '' && Number.isInteger(v) && v >= 0 && v <= 5){
                     const r = document.getElementById(`${it.id}-${v}`); if(r) r.checked = true;
-                    const p = document.getElementById(`print-val-${it.id}`); if(p) p.innerText = v;
+                    if(p) p.innerText = v;
+                } else {
+                    // Score absent ou hors échelle : on vide l'indicateur plutôt que garder une ancienne valeur
+                    document.querySelectorAll(`input[name="${it.id}"]`).forEach(r => { r.checked = false; });
+                    if(p) p.innerText = '-';
                 }
             }));
+        }
+
+        // Contrôle de cohérence entre la note /20 de l'IA et celle calculée depuis la grille.
+        // Tolérance 0,25 : le prompt demande une note arrondie à 0,5 près.
+        const AI_SCORE_TOLERANCE = 0.25;
+        let pendingAiNote = null;
+        function showScoreCheck(html) {
+            const box = document.getElementById('score-ai-check');
+            if(!box) return;
+            if(!html){ box.innerHTML = ''; box.classList.add('hidden'); return; }
+            box.innerHTML = html; box.classList.remove('hidden');
+        }
+        window.hideScoreCheck = function() { pendingAiNote = null; showScoreCheck(''); };
+        // L'inspecteur choisit malgré tout la note proposée par l'IA (passe en note manuelle)
+        window.adoptAiNote = function() {
+            if(pendingAiNote == null) return;
+            const sEl = document.getElementById('final-score-display');
+            if(sEl) sEl.value = pendingAiNote.toFixed(2);
+            window.onScoreManualEdit();
+            window.hideScoreCheck();
+            notify("Note de l'IA retenue (saisie manuelle). « recalculer » revient à la note de la grille.", "info", 6000);
+        };
+        function checkAiScore(aiNote, nbScores, ignored) {
+            window.hideScoreCheck();
+            const fmt = n => n.toFixed(2).replace('.', ',');
+            // Comptage des indicateurs réellement cochés dans la grille
+            let total = 0, count = 0;
+            gridData.forEach(c => c.items.forEach(it => {
+                const r = document.querySelector(`input[name="${it.id}"]:checked`);
+                if(r){ total += parseInt(r.value); count++; }
+            }));
+            const notes = [];
+            if(nbScores && nbScores !== 20) notes.push(`l'IA a renvoyé ${nbScores} scores au lieu de 20 : ils n'ont pas été reportés dans la grille`);
+            if(ignored) notes.push(`${ignored} score(s) hors échelle 0–5 ignoré(s)`);
+            if(count > 0 && count < 20) notes.push(`${20 - count} indicateur(s) non renseigné(s) : la note porte sur ${count}/20`);
+            if(count > 0){
+                // Note de la grille = référence, recalculée automatiquement
+                window.resetAutoScore();
+                const gridNote = (total / (count * 5)) * 20;
+                if(aiNote != null && Math.abs(aiNote - gridNote) > AI_SCORE_TOLERANCE){
+                    pendingAiNote = Math.max(0, Math.min(20, aiNote));
+                    notes.unshift(`<b>Écart de note :</b> l'IA propose ${fmt(aiNote)}/20, la grille donne ${fmt(gridNote)}/20. La note de la grille est conservée.`);
+                    notes.push(`<button type="button" class="underline text-blue-700" onclick="window.adoptAiNote()">Retenir ${fmt(pendingAiNote)}</button> · <button type="button" class="underline" onclick="window.hideScoreCheck()">Ignorer</button>`);
+                } else if(notes.length){
+                    notes.push(`<button type="button" class="underline" onclick="window.hideScoreCheck()">OK</button>`);
+                }
+            } else if(aiNote != null){
+                // Aucune grille exploitable : la note de l'IA est reportée mais signalée comme non vérifiée
+                const sEl = document.getElementById('final-score-display');
+                if(sEl) sEl.value = Math.max(0, Math.min(20, aiNote)).toFixed(2);
+                window.onScoreManualEdit();
+                notes.unshift(`<b>Note non vérifiée :</b> ${fmt(aiNote)}/20 proposée par l'IA sans grille de scores exploitable. Cochez les 20 indicateurs puis « recalculer ».`);
+                notes.push(`<button type="button" class="underline" onclick="window.hideScoreCheck()">OK</button>`);
+            }
+            if(notes.length) showScoreCheck('<i class="fas fa-triangle-exclamation"></i> ' + notes.join('<br>'));
         }
 
         // Applique la réponse IA (texte JSON) aux champs du rapport. Retourne true si OK.
@@ -1753,25 +2089,63 @@ Données :\n${ctx}`;
                 if(t && obs[idx]){ t.value = String(obs[idx]); window.autoResize(t); }
             });
             if(data.synthese){ const sy = document.getElementById('global-comment'); if(sy){ sy.value = String(data.synthese); window.autoResize(sy); } }
-            // Note /20 proposée + scores par indicateur (affichage)
-            let note = null;
+            // Scores par indicateur, puis note /20.
+            // La note retenue est TOUJOURS celle calculée à partir de la grille affichée ;
+            // la note renvoyée par l'IA sert seulement de contrôle (écart signalé à l'inspecteur).
+            let ignored = 0;
             if(Array.isArray(data.scores) && data.scores.length === 20){
-                setIndicatorScoresDisplay(data.scores);
-                const tot = data.scores.reduce((a,b) => a + (Number(b)||0), 0);
-                note = (tot / (20*5)) * 20;
+                // null = composante non observée (laissée vide, question posée ensuite) ; elle n'est pas « ignorée ».
+                setIndicatorScoresDisplay(data.scores.map(v => v === null || v === undefined || v === '' ? null : v));
+                ignored = data.scores.filter(v => !(v === null || v === undefined || v === '') && !(Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 5)).length;
             }
-            if(typeof data.note === 'number') note = data.note;
-            else if(data.note != null && !isNaN(parseFloat(data.note))) note = parseFloat(data.note);
-            if(note != null){
-                const sEl = document.getElementById('final-score-display');
-                if(sEl){ sEl.value = Math.max(0, Math.min(20, Number(note))).toFixed(2); }
-                if(window.onScoreManualEdit) window.onScoreManualEdit();   // verrouille la note proposée
-                if(window.calculateScore) window.calculateScore();          // met à jour le compteur d'indicateurs
-            }
+            _unobserved = collectUnobserved(data);
+            _aiMissing = Array.isArray(data.missing) ? data.missing.map(x => String(x).trim()).filter(Boolean) : [];
+            let aiNote = null;
+            const rawNote = typeof data.note === 'string' ? data.note.replace(',', '.') : data.note;
+            if(rawNote != null && rawNote !== '' && Number.isFinite(Number(rawNote))) aiNote = Number(rawNote);
+            checkAiScore(aiNote, Array.isArray(data.scores) ? data.scores.length : 0, ignored);
             window.saveDraft();
             window.refreshMobileCards && window.refreshMobileCards();
             return !!(data.description || obs.length || data.synthese);
         };
+
+        // Règles communes aux prompts (dictée et photos) : une composante sans constat reçoit null,
+        // jamais une note devinée. 0 veut dire « constaté absent », pas « non observé ».
+        const UNOBSERVED_RULES = `- Une composante sur laquelle la description ne dit RIEN reçoit null dans "scores" : ne devine pas une note à partir de l'impression générale. Exemple : si rien n'est dit du cahier de textes, "Tenue du cahier de textes de la classe" vaut null.
+- Ne confonds pas null et 0 : 0 signifie que l'élément a été constaté et qu'il est absent ou très insuffisant.
+- Pour CHAQUE null, ajoute dans "unobserved" un objet {"index": position de 0 à 19, "question": question courte et concrète, en français, que l'inspecteur peut trancher (ex. « Le cahier de textes était-il à jour lors de la visite ? »)}. Si aucune valeur n'est null, "unobserved" vaut [].
+- Dans "observations", ne rédige aucun constat sur une composante null.
+- "note" = moyenne des seules composantes notées, ramenée sur 20 (arrondie à 0,5 près).`;
+
+        // Indicateurs restés sans note après le passage de l'IA : [{ catIndex, item, question }]
+        let _unobserved = [];
+        function flatIndicators(){
+            const out = [];
+            gridData.forEach((c, ci) => c.items.forEach(it => out.push({ catIndex: ci, item: it })));
+            return out;
+        }
+        function isUnscored(v){ return v === null || v === undefined || v === '' || isNaN(Number(v)) || Number(v) < 0 || Number(v) > 5; }
+        // Construit la liste des indicateurs non observés à partir de la réponse IA.
+        // On se fie d'abord aux null de "scores" ; "unobserved" sert à récupérer les questions.
+        function collectUnobserved(data){
+            const flat = flatIndicators();
+            const qs = {};
+            if(Array.isArray(data.unobserved)){
+                data.unobserved.forEach(u => {
+                    const i = Number(u && u.index);
+                    if(Number.isInteger(i) && i >= 0 && i < flat.length && u.question) qs[i] = String(u.question).trim();
+                });
+            }
+            const res = [];
+            if(Array.isArray(data.scores) && data.scores.length === flat.length){
+                data.scores.forEach((v, i) => { if(isUnscored(v)) res.push(i); });
+            }
+            Object.keys(qs).forEach(k => { const i = Number(k); if(!res.includes(i)) res.push(i); });
+            return res.sort((a,b) => a-b)
+                // ne pas redemander un indicateur que l'inspecteur a déjà noté à la main
+                .filter(i => !document.querySelector(`input[name="${flat[i].item.id}"]:checked`))
+                .map(i => ({ ...flat[i], question: qs[i] || `Qu'avez-vous constaté pour « ${flat[i].item.label} » ?` }));
+        }
 
         // ====================== DICTÉE VOCALE → RAPPORT COMPLET (IA) ======================
         // Champs d'identité/contexte remplis par l'IA (clé IA -> id du champ du formulaire).
@@ -1809,17 +2183,21 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) 
   },
   "description": "Description factuelle du déroulement de la séance, 3e personne, au présent.",
   "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
-  "scores": [20 entiers de 0 à 5 (0=néant…5=excellent), ordre EXACT du guide ci-dessous],
+  "scores": [20 valeurs, ordre EXACT des composantes du guide ci-dessous : entier de 0 à 5 (0=néant…5=excellent) si la description permet d'évaluer la composante, sinon null],
+  "unobserved": [{"index": 0, "question": "question courte à poser à l'inspecteur pour pouvoir évaluer cette composante"}],
   "note": 0,
-  "synthese": "1-2 phrases d'atouts, puis recommandations à l'infinitif (chaque ligne débutant par « - »), puis une conclusion d'encouragement.",
+  "synthese": "« Après discussion, il est recommandé à … de : » puis recommandations à l'infinitif (chaque ligne débutant par « - »), puis 2 ou 3 phrases de conclusion (voir STYLE ATTENDU).",
   "missing": ["libellés en français des informations d'identité/contexte NON mentionnées, ex. 'Classe', 'Effectif total', 'Date de la visite'"]
 }
 
 Règles impératives :
 - Dans "fields", ne remplis QUE ce qui est explicitement dit ; sinon laisse "" ET ajoute le libellé correspondant à "missing".
 - "civility" : déduis le genre de l'enseignant s'il est évident, sinon "".
-- "observations" EXACTEMENT 6 éléments (2 à 4 phrases chacun). "scores" EXACTEMENT 20 entiers. "note" sur 20, cohérente avec les scores.
+- "observations" EXACTEMENT 6 éléments : chacun = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU). Pour une compétence sans aucune observation, écris seulement « [à compléter] ». "scores" EXACTEMENT 20 valeurs. "note" sur 20, calculée sur les seules composantes notées.
+${UNOBSERVED_RULES}
 - Accorde TOUT le texte au genre de l'enseignant. Réutilise le jargon du guide. N'invente aucun fait absent de la description.
+
+${STYLE_RAPPORT}
 
 Guide de jargon par compétence (composantes ; tournures ; recommandations) :
 ${buildJargonGuide()}`;
@@ -1844,14 +2222,39 @@ ${buildJargonGuide()}`;
         function voiceEmptyImportant(){
             return VOICE_IMPORTANT.filter(f => { const el = document.getElementById(f.id); return el && !String(el.value).trim(); });
         }
-        window.askVoiceMissing = function(){
-            const miss = voiceEmptyImportant();
-            if(!miss.length){ notify("Tous les champs importants sont renseignés.", "success"); return; }
+        let _aiMissing = [];   // libellés "missing" renvoyés par l'IA
+        // opts.fields=false : ne montre que les indicateurs (cas des photos de notes)
+        window.askVoiceMissing = function(opts){
+            const withFields = !(opts && opts.fields === false);
+            const miss = withFields ? voiceEmptyImportant() : [];
+            const unobs = _unobserved.filter(u => !document.querySelector(`input[name="${u.item.id}"]:checked`));
+            if(!miss.length && !unobs.length){ notify("Tous les champs importants sont renseignés.", "success"); return; }
+            document.getElementById('voice-missing-fields-wrap').classList.toggle('hidden', !miss.length);
             document.getElementById('voice-missing-body').innerHTML = miss.map(f => {
                 const inner = f.options
                     ? `<select id="vm-${f.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${f.options.map(o => `<option>${o}</option>`).join('')}</select>`
                     : `<input id="vm-${f.id}" type="text" class="w-full border rounded px-2 py-1.5 text-sm" placeholder="${f.placeholder || ''}">`;
                 return `<label class="block"><span class="text-sm font-semibold text-gray-700">${f.label}</span>${inner}</label>`;
+            }).join('');
+            // Manques signalés par l'IA qui ne correspondent à aucun champ proposé ci-dessus (ex. Région)
+            const known = VOICE_IMPORTANT.map(f => f.label.toLowerCase());
+            const extra = withFields ? _aiMissing.filter(m => !known.includes(m.toLowerCase())) : [];
+            const ex = document.getElementById('voice-missing-extra');
+            ex.classList.toggle('hidden', !extra.length);
+            ex.innerHTML = extra.length ? '<i class="fas fa-circle-info"></i> Également non mentionné : ' + escapeHtml(extra.join(', ')) + '. À compléter directement dans l\'en-tête si besoin.' : '';
+            document.getElementById('voice-unobs-wrap').classList.toggle('hidden', !unobs.length);
+            document.getElementById('voice-unobs-body').innerHTML = unobs.map(u => {
+                const id = u.item.id;
+                const btns = [0,1,2,3,4,5].map(v => `<option value="${v}">${v}</option>`).join('');
+                return `<div class="border rounded p-2 bg-amber-50/50">
+                    <div class="text-xs text-gray-500">${escapeHtml(gridData[u.catIndex].cat)}</div>
+                    <div class="text-sm font-semibold text-gray-800">${escapeHtml(u.item.label)}</div>
+                    <div class="text-sm text-amber-800 italic mb-1">${escapeHtml(u.question)}</div>
+                    <div class="flex gap-2 items-start">
+                        <select id="vu-score-${id}" class="border rounded px-2 py-1.5 text-sm"><option value="">Non évalué</option>${btns}</select>
+                        <textarea id="vu-text-${id}" rows="2" class="flex-1 border rounded px-2 py-1 text-sm" placeholder="Votre constat (facultatif, ajouté aux observations)"></textarea>
+                    </div>
+                </div>`;
             }).join('');
             document.getElementById('voice-missing-modal').classList.remove('hidden');
         };
@@ -1864,6 +2267,27 @@ ${buildJargonGuide()}`;
                 if(el.tagName === 'SELECT'){ const opt = [...el.options].find(o => o.value === v); if(opt) el.value = v; }
                 else el.value = v;
             });
+            // Indicateurs complétés par l'inspecteur : note cochée sans régénérer les observations
+            // de l'IA, constat éventuel ajouté à la fin de l'observation de la compétence.
+            let scored = 0;
+            _unobserved.forEach(u => {
+                const sEl = document.getElementById('vu-score-' + u.item.id);
+                const tEl = document.getElementById('vu-text-' + u.item.id);
+                const v = sEl ? sEl.value : '';
+                if(v !== ''){
+                    const r = document.getElementById(`${u.item.id}-${v}`); if(r) r.checked = true;
+                    const p = document.getElementById(`print-val-${u.item.id}`); if(p) p.innerText = v;
+                    scored++;
+                }
+                const txt = tEl ? tEl.value.trim() : '';
+                if(txt){
+                    const o = document.getElementById(`obs-cat-${u.catIndex}`);
+                    if(o){ o.value = (o.value.trim() ? o.value.trim() + ' ' : '') + txt; window.autoResize(o); }
+                }
+            });
+            _unobserved = _unobserved.filter(u => !document.querySelector(`input[name="${u.item.id}"]:checked`));
+            // La note proposée par l'IA ne couvrait que les indicateurs observés : on la recalcule.
+            if(scored) window.resetAutoScore(); else window.calculateScore();
             window.saveDraft();
             window.refreshMobileCards && window.refreshMobileCards();
             window.closeVoiceMissing();
@@ -1893,10 +2317,143 @@ ${buildJargonGuide()}`;
                 if(az){ az.disabled = false; az.innerHTML = azOld; }
             }
         }
-        function askVoiceMissingAuto(){ if(voiceEmptyImportant().length) window.askVoiceMissing(); }
+        // ---------- PARCOURS GUIDÉ : analyse → questions → rédaction ----------
+        // 1) L'IA lit les notes (photo, audio ou texte) et relève les faits SANS rédiger.
+        // 2) L'inspecteur répond aux questions sur ce qui manque (ou coche « Non observé »).
+        // 3) La rédaction part des seuls faits et réponses : rien n'est comblé par des formules.
+        let _guided = null;
+        function guidedComponentsList(){
+            return gridData.map((c, i) => `${i+1}. ${c.cat} : ${c.items.map(it => it.label).join(' ; ')}`).join('\n');
+        }
+        function guidedAnalysisPrompt(){
+            return `Tu assistes un(e) inspecteur(trice) pédagogique de la discipline « Gestion » (Ministère de l'Éducation tunisien). On te fournit ses NOTES d'une visite d'inspection : photos de notes manuscrites, enregistrement oral ou texte, en arabe et/ou en français.
+Ta tâche ici n'est PAS de rédiger le rapport. Tu dois :
+1) transcrire fidèlement ce qui est dit ou écrit ;
+2) relever les faits, classés par rubrique, en phrases courtes, sans interprétation ni jugement ajouté ;
+3) lister les questions à poser à l'inspecteur sur ce qui MANQUE pour rédiger un rapport conforme au modèle officiel.
+
+Rubriques du modèle (6 compétences, 20 composantes) :
+${guidedComponentsList()}
+
+Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown) :
+{
+  "transcription": "texte lu sur les photos ou entendu dans l'audio, fidèlement ; '' si un texte est fourni",
+  "fields": { "teacher": "", "civility": "M.|Mme|Mlle", "grade": "", "establishment": "", "class": "", "studentsPresent": "", "studentsTotal": "", "subject": "", "date": "jj/mm/aaaa", "nature": "Inspection|Assistance|Accompagnement", "region": "" },
+  "faits": {
+    "deroulement": ["faits sur le déroulement de la séance, dans l'ordre (chapitre, entrée en séance, activités, trace écrite, clôture)"],
+    "competences": [["faits pour la compétence 1"], ["… 2"], ["… 3"], ["… 4"], ["… 5"], ["… 6"]],
+    "entretien": ["ce qui a été dit lors de l'entretien après la séance, recommandations déjà formulées"]
+  },
+  "questions": [ { "rubrique": "nom court de la rubrique", "question": "question précise, en français", "type": "texte|choix|nombre", "options": ["seulement pour type choix"] } ]
+}
+
+Règles :
+- N'invente rien. Ce qui n'est ni écrit ni dit n'apparaît pas dans "faits". Un passage illisible est signalé « [illisible] ».
+- "fields" : uniquement ce qui est explicite, sinon "".
+- "questions" : entre 3 et 12, les plus utiles d'abord. Pose une question seulement si la réponse change le rapport. Ne demande PAS les champs d'identification (nom, classe, date, effectif…) : l'application les demande à part.
+- Pense en priorité à : l'entretien après la séance (s'il n'est pas décrit, demande ce qui a été dit et les recommandations formulées), les documents consultés (cahier de textes, répartition annuelle, préparation, cahiers des élèves), l'évaluation pendant la séance, la clôture et la trace écrite, toute compétence sans aucun fait.
+- Questions concrètes, auxquelles l'inspecteur peut répondre en quelques mots ; propose des "options" quand la réponse est fermée (ex. « À jour », « En retard », « Non consulté »).`;
+        }
+
+        async function guidedStart(sourceParts, sourceText){
+            notify("Analyse des notes par l'IA (" + aiProviderLabel() + ")…", "info", 5000);
+            const raw = await aiGenerateParts([guidedAnalysisPrompt(), ...sourceParts]);
+            const data = parseJsonLoose(raw);
+            if(!data || typeof data !== 'object') throw new Error("Réponse IA illisible (format JSON attendu). Réessayez.");
+            const tr = String(data.transcription || '').trim();
+            if(tr){ const tt = document.getElementById('voice-transcript'); if(tt && !tt.value.trim()) tt.value = tr; }
+            applyVoiceFields(data.fields || {});
+            const qs = (Array.isArray(data.questions) ? data.questions : [])
+                .filter(q => q && String(q.question || '').trim()).slice(0, 12)
+                .map((q, i) => ({ id: 'gq' + i, rubrique: String(q.rubrique || '').trim(), question: String(q.question).trim(),
+                                  type: ['choix','nombre'].includes(q.type) ? q.type : 'texte',
+                                  options: Array.isArray(q.options) ? q.options.map(String).filter(Boolean).slice(0, 6) : [] }));
+            _guided = { source: sourceText || tr, faits: data.faits || {}, questions: qs };
+            showGuidedModal();
+        }
+
+        function showGuidedModal(){
+            const esc = escapeHtml;
+            const idMiss = voiceEmptyImportant();
+            const idHtml = idMiss.map(f => {
+                const inner = f.options
+                    ? `<select id="gm-${f.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${f.options.map(o => `<option>${esc(o)}</option>`).join('')}</select>`
+                    : `<input id="gm-${f.id}" type="text" class="w-full border rounded px-2 py-1.5 text-sm" placeholder="${esc(f.placeholder || '')}">`;
+                return `<label class="block"><span class="text-sm font-semibold text-gray-700">${esc(f.label)}</span>${inner}</label>`;
+            }).join('');
+            document.getElementById('guided-id-wrap').classList.toggle('hidden', !idMiss.length);
+            document.getElementById('guided-id-body').innerHTML = idHtml;
+            const qHtml = _guided.questions.map(q => {
+                let inner;
+                if(q.type === 'choix' && q.options.length){
+                    inner = `<select id="${q.id}" class="w-full border rounded px-2 py-1.5 text-sm"><option value="">—</option>${q.options.map(o => `<option>${esc(o)}</option>`).join('')}</select>`;
+                } else if(q.type === 'nombre'){
+                    inner = `<input id="${q.id}" type="number" inputmode="numeric" class="w-full border rounded px-2 py-1.5 text-sm">`;
+                } else {
+                    inner = `<textarea id="${q.id}" rows="2" class="w-full border rounded px-2 py-1.5 text-sm"></textarea>`;
+                }
+                return `<div class="border rounded p-2 bg-gray-50">
+                    ${q.rubrique ? `<p class="text-[11px] uppercase tracking-wide text-indigo-700 font-bold">${esc(q.rubrique)}</p>` : ''}
+                    <p class="text-sm font-semibold text-gray-800 mb-1">${esc(q.question)}</p>
+                    ${inner}
+                    <label class="text-xs text-gray-600 flex items-center gap-1 mt-1"><input type="checkbox" id="${q.id}-no"> Non observé / sans objet</label>
+                </div>`;
+            }).join('');
+            document.getElementById('guided-q-body').innerHTML = qHtml || '<p class="text-sm text-gray-600">Aucune question : les notes semblent couvrir toutes les rubriques.</p>';
+            document.getElementById('guided-modal').classList.remove('hidden');
+        }
+        window.closeGuided = function(){ document.getElementById('guided-modal').classList.add('hidden'); };
+
+        window.guidedDraft = async function(skip){
+            if(!_guided) return;
+            // Champs d'identification saisis ici
+            voiceEmptyImportant().forEach(f => {
+                const inp = document.getElementById('gm-' + f.id); if(!inp) return;
+                const v = (inp.value || '').trim(); if(!v) return;
+                const el = document.getElementById(f.id); if(!el) return;
+                if(el.tagName === 'SELECT'){ const opt = [...el.options].find(o => o.value === v); if(opt) el.value = v; }
+                else el.value = v;
+            });
+            window.saveDraft();
+            const answers = _guided.questions.map(q => {
+                const no = document.getElementById(q.id + '-no')?.checked;
+                const v = (document.getElementById(q.id)?.value || '').trim();
+                const rep = skip ? 'sans réponse' : (no ? 'NON OBSERVÉ : ne pas noter, ne rien rédiger dessus' : (v || 'sans réponse'));
+                return `- [${q.rubrique || 'Général'}] ${q.question} → ${rep}`;
+            }).join('\n');
+            window.closeGuided();
+            const known = VOICE_IMPORTANT.map(f => [f.label, document.getElementById(f.id)?.value])
+                .filter(([, v]) => v && String(v).trim()).map(([l, v]) => `${l} : ${String(v).trim()}`).join(' ; ');
+            const desc = `Identification déjà saisie dans le formulaire : ${known || '(rien)'}
+
+Notes de l'inspecteur (source) : "${String(_guided.source || '').replace(/"/g, "'")}"
+
+Faits relevés dans les notes (analyse préalable, à respecter) :
+${JSON.stringify(_guided.faits)}
+
+Réponses de l'inspecteur aux questions complémentaires :
+${answers || '(aucune question)'}
+
+Consignes pour ces réponses : elles complètent les notes et priment sur elles en cas de contradiction. Une composante « NON OBSERVÉ » ou « sans réponse » dont les notes ne disent rien reçoit null. Ce qui reste inconnu n'est pas inventé ; s'il manque une information indispensable dans un texte, écris « [à compléter] ». La synthèse « Après discussion… » ne reprend que des points de l'entretien ou des constats ci-dessus.`;
+            _guided = null;
+            await voiceProcess([voiceBuildPrompt(), desc]);
+        };
+
+        function askVoiceMissingAuto(opts){
+            const withFields = !(opts && opts.fields === false);
+            if((withFields && voiceEmptyImportant().length) || _unobserved.length) window.askVoiceMissing(opts);
+        }
         window.buildReportFromText = async function(){
             const txt = (document.getElementById('voice-transcript').value || '').trim();
             if(!txt){ notify("Écrivez ou dictez d'abord une description de la visite.", "warn"); return; }
+            if(aiAskFirst()){
+                const az = document.getElementById('btn-voice-analyze'); const azOld = az ? az.innerHTML : '';
+                if(az){ az.disabled = true; az.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyse…'; }
+                try { await guidedStart([`Notes fournies (texte) : "${txt.replace(/"/g, "'")}"`], txt); }
+                catch(e){ notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou votre connexion"), "error", 9000); }
+                finally { if(az){ az.disabled = false; az.innerHTML = azOld; } }
+                return;
+            }
             await voiceProcess([voiceBuildPrompt(), `Description fournie (texte) : "${txt.replace(/"/g, "'")}"`]);
         };
 
@@ -1972,6 +2529,11 @@ ${buildJargonGuide()}`;
                 const b64 = await blobToBase64(blob);
                 part = { inlineData: { data: b64, mimeType: (blob.type || 'audio/webm').split(';')[0] } };
             }
+            if(aiAskFirst()){
+                try { await guidedStart([part], ''); }
+                catch(e){ notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou votre connexion"), "error", 9000); }
+                return;
+            }
             await voiceProcess([voiceBuildPrompt(), part]);
         }
         async function audioBlobToWavBase64(blob, rate){
@@ -2035,6 +2597,10 @@ ${buildJargonGuide()}`;
                     r.onload = () => res({ mimeType: f.type || 'image/jpeg', data: String(r.result).split(',')[1] });
                     r.onerror = rej; r.readAsDataURL(f);
                 })));
+                if(aiAskFirst()){
+                    await guidedStart(imgs.map(i => ({ inlineData: { data: i.data, mimeType: i.mimeType } })), '');
+                    return;
+                }
                 const g = genderTokens();
                 const civ = document.getElementById('input-civility').value;
                 const nom = document.getElementById('input-teacher').value || '';
@@ -2046,16 +2612,20 @@ Réponds STRICTEMENT par un objet JSON (aucun texte hors JSON, pas de Markdown),
 {
   "description": "Description factuelle du déroulement de la séance, à la 3e personne, au présent.",
   "observations": ["Organisation du travail","Maîtrise des connaissances et de la didactique","Ingénierie de l'apprentissage","Gestion de la classe","Évaluation","Parcours professionnel"],
-  "scores": [20 entiers de 0 à 5 (0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent), dans l'ordre EXACT des composantes listées dans le guide ci-dessous],
+  "scores": [20 valeurs, dans l'ordre EXACT des composantes listées dans le guide ci-dessous : entier de 0 à 5 (0=néant,1=insuffisant,2=passable,3=bien,4=très bien,5=excellent) si les notes permettent d'évaluer la composante, sinon null],
+  "unobserved": [{"index": 0, "question": "question courte à poser à l'inspecteur pour pouvoir évaluer cette composante"}],
   "note": 0,
-  "synthese": "1 à 2 phrases d'introduction sur les atouts, puis des recommandations à l'infinitif (chaque recommandation sur une nouvelle ligne débutant par « - »), puis une courte conclusion d'encouragement adaptée au niveau global."
+  "synthese": "« Après discussion, il est recommandé à … de : » puis des recommandations à l'infinitif (chaque recommandation sur une nouvelle ligne débutant par « - »), puis 2 ou 3 phrases de conclusion (voir STYLE ATTENDU)."
 }
 
 Règles impératives :
-- "observations" doit contenir EXACTEMENT 6 éléments (un par compétence). Chaque observation = 2 à 4 phrases mêlant constats et propositions.
-- "scores" doit contenir EXACTEMENT 20 entiers (un par composante, même ordre que le guide). "note" = moyenne ramenée sur 20 (arrondie à 0,5 près) cohérente avec les scores.
+- "observations" doit contenir EXACTEMENT 6 éléments (un par compétence). Chaque observation = des lignes « - constat » séparées par \\n, terminées par la ligne « Globalement, … » (voir STYLE ATTENDU). Pour une compétence sans aucune observation, écris seulement « [à compléter] ».
+- "scores" doit contenir EXACTEMENT 20 valeurs (une par composante, même ordre que le guide). "note" = moyenne des seules composantes notées, ramenée sur 20.
+${UNOBSERVED_RULES}
 - Réutilise le VOCABULAIRE et les TOURNURES du guide (jargon d'inspection officiel). N'invente aucun fait absent des notes.
 - Style sobre, neutre, sans Markdown.
+
+${STYLE_RAPPORT}
 
 Guide de jargon par compétence (composantes ; tournures ; recommandations) :
 ${buildJargonGuide()}`;
@@ -2064,6 +2634,7 @@ ${buildJargonGuide()}`;
                 const raw = await geminiGenerateParts(parts);
                 if(!window.applyHandwrittenResult(raw)) throw new Error("Réponse IA illisible (format JSON attendu). Réessayez.");
                 notify("Rapport pré-rempli (avec note proposée). Relisez et ajustez avant d'enregistrer.", "success", 7000);
+                askVoiceMissingAuto({ fields: false });
             } catch(e) {
                 notify("Erreur IA : " + (e?.message || "vérifiez votre clé API ou passez en mode hors-ligne"), "error", 8000);
             } finally {
@@ -2487,6 +3058,7 @@ ${buildJargonGuide()}`;
                 else el.value = '';
             });
             document.querySelectorAll('input[type="radio"]').forEach(r => r.checked = false);
+            _unobserved = []; _aiMissing = [];
             document.querySelectorAll('[id^="print-val-"]').forEach(p => p.innerText = '-');
             gridData.forEach((c, idx) => { const t = document.getElementById(`obs-cat-${idx}`); if(t) t.value=''; });
             const offlineTa = document.getElementById('offline-notes'); if(offlineTa) offlineTa.value = '';
@@ -3455,6 +4027,8 @@ ${buildJargonGuide()}`;
             const run = (text, bold=false) => new D.TextRun({ text, bold, font: FONT, size: SZ });
             const p = (children, align) => new D.Paragraph({ children: Array.isArray(children)?children:[children], alignment: align, spacing:{ after: 20, before: 20 } });
             const pt = (text, bold=false, align) => p([run(text, bold)], align);
+            // Un paragraphe par ligne : les retours à la ligne des zones de texte (tirets) sont conservés.
+            const ptm = (text, bold=false, align) => { const ls = String(text || '').split(/\r?\n/); return ls.map(l => pt(l, bold, align)); };
             const cell = (children, opts={}) => new D.TableCell({ children: Array.isArray(children)?children:[children],
                 columnSpan: opts.colSpan, verticalMerge: opts.vMerge, width: opts.width, shading: opts.shade ? { fill: opts.shade } : undefined,
                 verticalAlign: D.VerticalAlign.CENTER });
@@ -3498,7 +4072,7 @@ ${buildJargonGuide()}`;
             ]})]);
 
             const descr = table([ new D.TableRow({ children: [
-                cell([ pt("Description du déroulement de la leçon", true), pt(val('desc-lesson')) ]) ]})]);
+                cell([ pt("Description du déroulement de la leçon", true), ...ptm(val('desc-lesson')) ]) ]})]);
 
             // Grille
             const gridRows = [ new D.TableRow({ tableHeader:true, children: [
@@ -3512,7 +4086,7 @@ ${buildJargonGuide()}`;
                     if(i === 0) children.push(cell([ pt(catObj.cat, true) ], { vMerge: D.VerticalMergeType.RESTART }));
                     else children.push(cell([ p([]) ], { vMerge: D.VerticalMergeType.CONTINUE }));
                     children.push(cell([ pt(item.label) ]));
-                    if(i === 0) children.push(cell([ pt((data.observations && data.observations['cat_'+idx]) || '') ], { vMerge: D.VerticalMergeType.RESTART }));
+                    if(i === 0) children.push(cell(ptm((data.observations && data.observations['cat_'+idx]) || ''), { vMerge: D.VerticalMergeType.RESTART }));
                     else children.push(cell([ p([]) ], { vMerge: D.VerticalMergeType.CONTINUE }));
                     gridRows.push(new D.TableRow({ children }));
                 });
@@ -3526,7 +4100,7 @@ ${buildJargonGuide()}`;
 
             // Note + signatures
             const sig = table([ new D.TableRow({ children: [
-                cell([ p([run("Note : ", true), run(val('final-score-display')+" / 20", true)]) ]),
+                cell([ p([run("Note : ", true), run((val('final-score-display') || '……')+" / 20", true)]) ]),
                 cell([ pt("Fait à : "+val('footer-place-inspector')+"   le : "+val('footer-date-inspector'), false, D.AlignmentType.CENTER),
                        pt("Signature de l'inspecteur (trice)", true, D.AlignmentType.CENTER) ]),
                 cell([ pt("Lu et reçu copie conforme", false, D.AlignmentType.RIGHT),
@@ -3551,96 +4125,65 @@ ${buildJargonGuide()}`;
              const nameParts = rawName.split(/\s+/);
              if (nameParts.length > 1) { nameParts.pop(); displayName = nameParts.join(' '); }
              const fullName = document.getElementById('input-teacher').value.trim() ? `${civility} ${displayName}` : g.article;
-             const score = parseFloat(document.getElementById('final-score-display').value) || 0;
+             // Niveau d'après la grille (la note affichée peut être vide, par ex. en accompagnement).
+             const scored = [];
+             gridData.forEach(cat => cat.items.forEach(item => {
+                 const r = document.querySelector(`input[name="${item.id}"]:checked`);
+                 if(r) scored.push({ id: item.id, cat: cat.id, score: parseInt(r.value) });
+             }));
+             const typed = parseFloat(String(document.getElementById('final-score-display').value || '').replace(',', '.'));
+             const score = scored.length ? scored.reduce((a, i) => a + i.score, 0) / scored.length * 4 : (isNaN(typed) ? 0 : typed);
+             const nature = (document.getElementById('input-nature') || {}).value || '';
 
-             let pointsForts = [];
-             let recommandations = [];
-
-             gridData.forEach((cat) => {
-                 cat.items.forEach(item => {
-                    const r = document.querySelector(`input[name="${item.id}"]:checked`);
-                    const val = r ? parseInt(r.value) : -1;
-                    if(val !== -1) {
-                         if(val >= 4) {
-                             let t = obsPhrase(item.id, val);
-                             if(t) { if(t.endsWith('.')) t = t.slice(0, -1); pointsForts.push(t); }
-                         } else if(val <= 3) {
-                             const rec = recoPhrase(item.id);
-                             if(rec) recommandations.push(rec);
-                         }
-                    }
-                 });
-             });
+             // Recommandations : une par composante notée ≤ 3, dans l'ordre des rapports
+             // (préparation, démarche, évaluation, synthèse, tableau, cahiers, langue, formation).
+             const ORDER = ['org-1','org-4','mai-2','mai-3','ing-1','ing-2','ges-2','ges-3','ges-1','eva-1','eva-2','ing-3','ing-4','eva-3','org-3','org-2','mai-1','pro-1','pro-2','pro-3'];
+             const rank = id => { const k = ORDER.indexOf(id); return k < 0 ? 99 : k; };
+             // Composantes faibles (≤ 2) d'abord ; les composantes « acceptables » (3) complètent la liste
+             // tant qu'elle reste courte, sauf la progression du programme et le parcours (rien à corriger à ce niveau).
+             const weakItems = scored.filter(i => i.score <= 2);
+             const midItems = scored.filter(i => i.score === 3 && i.id !== 'org-4' && i.cat !== 'pro');
+             const chosen = weakItems.concat(weakItems.length < 8 ? midItems.slice(0, 8 - weakItems.length) : []);
+             let recommandations = chosen.sort((x, y) => rank(x.id) - rank(y.id))
+                 .map(i => recoPhrase(i.id)).filter(Boolean);
+             recommandations = [...new Set(recommandations)].slice(0, 11);
 
              let text = "";
-
-             // 1. INTRODUCTION
-             if (score >= 16) {
-                 text += `La prestation de ${fullName} a confirmé les qualités professionnelles et humaines que nous lui connaissons. En effet, on relève particulièrement `;
-             } else if (score >= 13) {
-                 text += `En définitive, et après discussion, il s'avère que ${fullName} se distingue par sa bonne volonté et assume avec sérieux ses responsabilités. L'évaluation met en évidence `;
-             } else if (score >= 10) {
-                 text += `${fullName} évolue de façon positive dans l'accomplissement de son travail. On note notamment `;
-             } else {
-                 text += `L'évaluation de ${fullName} montre un travail qui nécessite des réajustements, malgré `;
-             }
-
-             if(pointsForts.length > 0) {
-                 let firstPoint = pointsForts[0];
-                 text += firstPoint.charAt(0).toLowerCase() + firstPoint.slice(1);
-                 if (pointsForts.length > 1) {
-                     let secondPoint = pointsForts[1];
-                     text += " ainsi qu'" + secondPoint.charAt(0).toLowerCase() + secondPoint.slice(1) + ".\n\n";
-                 } else { text += ".\n\n"; }
-             } else {
-                 text = `L'évaluation de ${fullName} montre un travail qui nécessite des réajustements pédagogiques et didactiques majeurs.\n\n`;
-             }
-
-             // 2. RECOMMANDATIONS
              if(recommandations.length > 0) {
-                 if (score >= 14) {
-                     text += `Toutefois, pour parfaire l'enseignement-apprentissage, ${g.pronoun} doit :\n`;
-                 } else {
-                     text += `Cependant, pour optimiser la qualité de l'enseignement, il lui a été recommandé de :\n`;
-                 }
-                 recommandations.slice(0, 5).forEach(r => {
-                     let clean = r.trim();
-                     text += `- ${clean.charAt(0).toLowerCase() + clean.slice(1)} ;\n`;
+                 text += `Après discussion, il est recommandé à ${fullName} de :\n`;
+                 recommandations.forEach(r => {
+                     const clean = r.trim().replace(/[.;]+$/, '');
+                     text += `- ${clean.charAt(0).toUpperCase() + clean.slice(1)}.\n`;
                  });
              }
 
-             // 3. CONCLUSION (variantes accordées au genre, choisies au hasard)
+             // Conclusion : attitude lors de l'entretien, priorités, suite donnée.
              const adj = (m, fem) => g.f ? fem : m;
-             let conclusionOptions;
-             if(score >= 16) conclusionOptions = [
-                 `Je lui exprime mes vifs encouragements pour la poursuite de cet excellent travail.`,
-                 `${g.Pronoun} est parfaitement capable d'intéresser les élèves à son cours et d'assurer avec enthousiasme un enseignement solide. Je lui exprime mes vifs encouragements.`,
-                 `${g.Pronoun} se distingue par sa bonne volonté, son sérieux et son dynamisme. ${g.Pronoun} aime son métier et déploie des efforts louables. Je lui exprime mes vifs encouragements.`
-             ];
-             else if(score >= 13) conclusionOptions = [
-                 `${g.Pronoun} aime son métier et manifeste un intérêt pour ses élèves. Je l'encourage à persévérer.`,
-                 `${adj('Dynamique et sérieux','Dynamique et sérieuse')}, ${g.pronoun} aime son métier et déploie des efforts louables. Je l'encourage à persévérer dans cette voie.`,
-                 `${adj('Sérieux','Sérieuse')}, ${fullName} est ${adj('un enseignant doué et animé','une enseignante douée et animée')} de bonne volonté ; l'application des recommandations qui lui sont prodiguées donnera à son enseignement une efficacité certaine.`
-             ];
-             else if(score >= 10) conclusionOptions = [
-                 `Certes, il lui reste des progrès à accomplir. Sa bonne volonté donnera d'ores et déjà à son enseignement une efficacité certaine.`,
-                 `${adj('Compréhensif et sérieux','Compréhensive et sérieuse')}, ${fullName} pourra donner à son enseignement une efficacité certaine en mettant en application les recommandations qui lui sont prodiguées.`,
-                 `${adj('Sérieux et consciencieux','Sérieuse et consciencieuse')}, ${fullName} est ${adj('un enseignant animé','une enseignante animée')} de bonne volonté ; par l'application des recommandations qui lui sont prodiguées, ${g.pronoun} parviendra à donner à son enseignement une efficacité certaine.`,
-                 `${adj('Sérieux','Sérieuse')}, ${fullName}, par sa bonne volonté, pourra améliorer le rendement de son enseignement-apprentissage en mettant en application les recommandations qui lui sont prodiguées, avec un peu de réflexion et de savoir-faire.`,
-                 `En conclusion, ${fullName} est ${adj('pourvu','pourvue')} d'une volonté de bien faire pour progresser ; ${g.pronoun} devra mettre en application les recommandations qui lui sont prodiguées pour améliorer le rendement de son enseignement.`,
-                 `${adj('Sérieux','Sérieuse')}, ${fullName} est ${adj('doté','dotée')} des qualités pédagogiques fondamentales pour enseigner efficacement ; ${g.pronoun} pourra mettre en œuvre une stratégie d'apprentissage plus affinée en s'appuyant sur les recommandations qui lui ont été faites.`
-             ];
-             else conclusionOptions = [
-                 `Des efforts considérables et une remise en question de sa pratique sont exigés pour pallier les dysfonctionnements relevés.`,
-                 `En mettant en application les recommandations qui lui sont prodiguées, ${g.article} pourra progressivement donner à son enseignement une efficacité certaine.`,
-                 `Certes, il reste à ${fullName} des progrès importants à accomplir pour améliorer le rendement de son enseignement.`,
-                 `${fullName} est ${adj('appelé','appelée')} à fournir les efforts nécessaires pour s'acquitter convenablement de sa tâche ; il lui reste encore des progrès énormes à réaliser pour rendre son enseignement intelligible.`,
-                 `Le travail entrepris par ${fullName} présente beaucoup de défaillances qu'il faut impérativement surmonter ; en déployant plus d'efforts, ${g.pronoun} sera capable d'améliorer ses pratiques et de dispenser un enseignement de qualité.`,
-                 `Malgré l'effort constaté, le travail entrepris par ${fullName} présente beaucoup de défaillances qu'il faut impérativement surmonter.`
-             ];
-             let conclusion = pickVariant(conclusionOptions);
+             const catAvg = {};
+             gridData.forEach(c => { const l = scored.filter(i => i.cat === c.id); if(l.length) catAvg[c.id] = l.reduce((a, i) => a + i.score, 0) / l.length; });
+             const THEME = { org: 'de préparation', mai: 'de maîtrise des contenus', ing: 'de démarche pédagogique', ges: 'de gestion de la classe', eva: "d'évaluation", pro: 'de formation' };
+             const weakest = Object.keys(catAvg).filter(k => k !== 'pro' && catAvg[k] < 3).sort((x, y) => catAvg[x] - catAvg[y]).slice(0, 3).map(k => THEME[k]);
+             const best = Object.keys(catAvg).filter(k => k !== 'pro' && catAvg[k] >= 3.5).sort((x, y) => catAvg[y] - catAvg[x]).map(k => 'notamment en matière ' + THEME[k])[0];
+             const refl = (scored.find(i => i.id === 'pro-3') || {}).score;
+             const parts = [];
+             if(refl !== undefined) {
+                 if(refl >= 4) parts.push(`${fullName} a fait preuve d'une bonne capacité d'analyse réflexive lors de l'entretien.`);
+                 else if(refl >= 3) parts.push(`${fullName} s'est ${adj('montré réceptif', 'montrée réceptive')} aux remarques formulées lors de l'entretien.`);
+                 else if(refl === 2) parts.push(`Lors de l'entretien, ${fullName} a reconnu une partie des insuffisances relevées.`);
+             }
+             const prio = weakest.length ? `, notamment en matière ${weakest.length === 1 ? weakest[0] : weakest.slice(0, -1).join(', ') + ' et ' + weakest[weakest.length - 1]}` : '';
+             if(score >= 15) {
+                 parts.push(`La séance observée est de bonne tenue${best ? ', ' + best : ''}. Je l'encourage à poursuivre dans cette voie.`);
+             } else if(score >= 12) {
+                 parts.push(`${parts.length ? g.Pronoun : fullName} dispose d'atouts réels${best ? ', ' + best : ''}. La mise en œuvre des recommandations ci-dessus${prio ? prio.replace(', notamment en matière', ', en particulier en matière') + ',' : ''} devrait se traduire par des progrès visibles en classe.`);
+             } else if(score >= 10) {
+                 parts.push(`Des efforts restent à fournir${prio}. L'application des recommandations ci-dessus devrait permettre de progresser.`);
+             } else {
+                 parts.push(`Des efforts importants restent à fournir pour améliorer les pratiques pédagogiques${prio}.`);
+             }
+             if(score < 12 || /accompagnement/i.test(nature)) parts.push(`Une prochaine visite permettra d'apprécier la mise en œuvre de ces recommandations.`);
 
-             text += `\n${conclusion}`;
+             text += `\n${parts.join(' ')}`;
 
              const box = document.getElementById('global-comment');
              box.value = text;
